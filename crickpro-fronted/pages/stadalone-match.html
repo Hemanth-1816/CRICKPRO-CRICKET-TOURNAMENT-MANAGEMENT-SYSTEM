@@ -1,0 +1,92 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Standalone Match — CrickPro</title>
+<link rel="stylesheet" href="../css/style.css" />
+</head>
+<body>
+<div id="nav"></div>
+<div class="page" style="max-width:560px; padding-top:28px;">
+  <h1 id="pageTitle" style="font-family:var(--font-body); font-weight:600; font-size:26px;">Set up a Super Over</h1>
+  <p id="pageIntro" style="color:var(--chalk-dim); font-size:14.5px;">
+    Choose 1 or 2 overs per innings. Match details are carried over from the tied match.
+  </p>
+  <div id="pageError" class="error-msg" role="alert"></div>
+
+  <div class="card" id="formCard" hidden>
+    <form id="form">
+      <label for="overs">Overs per innings</label>
+      <select id="overs" required>
+        <option value="1">1 over per innings</option>
+        <option value="2">2 overs per innings</option>
+      </select>
+      <button class="btn" id="createMatchButton" type="submit" disabled>Continue to playing XI</button>
+      <p id="msg"></p>
+    </form>
+  </div>
+</div>
+
+<script src="../js/api.js"></script>
+<script>
+requireLogin();
+document.getElementById('nav').innerHTML = renderNav('dashboard.html');
+const setupParams = new URLSearchParams(window.location.search);
+const referrerUrl = document.referrer ? new URL(document.referrer, window.location.href) : null;
+const referrerMatchId = referrerUrl && referrerUrl.origin === window.location.origin
+  ? new URLSearchParams(referrerUrl.search).get('matchId')
+  : null;
+const tiedMatchId = Number(
+  setupParams.get('tieMatchId')
+    || setupParams.get('tiedMatchId')
+    || setupParams.get('matchId')
+    || referrerMatchId
+) || null;
+let tiedMatch = null;
+
+async function loadTiedMatch() {
+  const pageError = document.getElementById('pageError');
+  if (!tiedMatchId) {
+    pageError.textContent = 'No tied match was provided. Open Super Over setup from the tied match scorecard.';
+    return;
+  }
+
+  try {
+    tiedMatch = await api(`/matches/${tiedMatchId}`);
+    if (tiedMatch.status !== 'completed' || tiedMatch.winner_team_id !== null
+        || tiedMatch.result_note !== 'Match tied.' || tiedMatch.super_over_of_match_id) {
+      throw new Error('A Super Over can only be set up for a completed tied match.');
+    }
+    document.getElementById('formCard').hidden = false;
+    document.getElementById('createMatchButton').disabled = false;
+  } catch (err) {
+    pageError.textContent = err.message;
+  }
+}
+
+loadTiedMatch();
+
+document.getElementById('form').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const msg = document.getElementById('msg');
+  if (!tiedMatch || !tiedMatchId) {
+    msg.className = 'error-msg';
+    msg.textContent = 'Open this setup from a completed tied match.';
+    return;
+  }
+  try {
+    const body = {
+      team1_id: tiedMatch.team1_id,
+      team2_id: tiedMatch.team2_id,
+      overs: Number(document.getElementById('overs').value),
+      ball_type: tiedMatch.ball_type,
+      super_over_of_match_id: tiedMatchId
+    };
+    const data = await api('/matches/standalone', { method: 'POST', body });
+    window.location.href = `match-squad?matchId=${data.match_id}`;
+  } catch (err) { msg.className = 'error-msg'; msg.textContent = err.message; }
+});
+</script>
+</body>
+</html>

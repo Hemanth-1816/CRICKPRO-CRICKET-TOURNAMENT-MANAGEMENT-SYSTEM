@@ -1,0 +1,144 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Playing XI — CrickPro</title>
+<link rel="stylesheet" href="../css/style.css" />
+</head>
+<body>
+<div id="nav"></div>
+<div class="page" style="padding-top:28px;">
+  <h1 style="font-family:var(--font-body); font-weight:600; font-size:26px;" id="matchTitle">Set who's playing</h1>
+  <p style="color:var(--chalk-dim);">Confirm each team’s playing XI. Once both are ready, continue to choose which team bats first.</p>
+
+  <p id="pageError" class="error-msg"></p>
+  <div id="eligibilityBanner" class="card" style="margin-top:8px;"></div>
+  <div id="startMatchAction" style="margin-top:12px;" hidden>
+    <a id="startMatchLink" class="btn" href="#">Start match</a>
+  </div>
+
+  <div style="display:flex; gap:20px; flex-wrap:wrap; margin-top:8px;" id="teamsContainer"></div>
+</div>
+
+<script src="../js/api.js"></script>
+<script>
+requireLogin();
+document.getElementById('nav').innerHTML = renderNav('dashboard.html');
+
+const params = new URLSearchParams(window.location.search);
+const matchId = params.get('matchId');
+
+async function load() {
+  const pageError = document.getElementById('pageError');
+  if (!matchId) {
+    pageError.textContent = 'No match was selected. Open Playing XI from the tournament match list.';
+    return;
+  }
+
+  try {
+    const match = await api(`/matches/${matchId}`);
+    document.getElementById('matchTitle').textContent = `${match.team1_name} vs ${match.team2_name}`;
+    const superOverSourceSquads = match.super_over_of_match_id
+      ? await Promise.all([
+        api(`/matches/${match.super_over_of_match_id}/squad/${match.team1_id}`),
+        api(`/matches/${match.super_over_of_match_id}/squad/${match.team2_id}`)
+      ])
+      : null;
+    if (match.super_over_of_match_id) {
+      document.querySelector('.page > p').textContent =
+        'Confirm the Super Over XI using players from the tied match. Once both teams are ready, choose who bats first.';
+    }
+
+    const container = document.getElementById('teamsContainer');
+    container.innerHTML = '';
+    for (const [teamIndex, teamId, teamName] of [
+      [0, match.team1_id, match.team1_name],
+      [1, match.team2_id, match.team2_name]
+    ]) {
+      const savedXI = await api(`/matches/${matchId}/squad/${teamId}`);
+      const playingIds = new Set(savedXI.filter(p => p.is_playing_xi).map(p => Number(p.player_id)));
+      const squad = superOverSourceSquads
+        ? superOverSourceSquads[teamIndex].filter(player => player.is_playing_xi)
+        : await api(`/teams/${teamId}/squad`);
+      const div = document.createElement('div');
+      div.className = 'card';
+      div.style.flex = '1';
+      div.style.minWidth = '280px';
+      div.innerHTML = `
+        <h3>${teamName}</h3>
+        <p style="color:var(--chalk-dim); font-size:13px;">Selected: <span id="count-${teamId}">0</span> player(s) — need at least 1</p>
+        <div id="players-${teamId}"></div>
+        <button class="btn small" onclick="saveXI(${teamId})">Save playing XI</button>
+        <p id="msg-${teamId}"></p>
+      `;
+      container.appendChild(div);
+      document.getElementById(`players-${teamId}`).innerHTML = squad.length
+        ? squad.map(p => `
+            <label style="display:flex; align-items:center; gap:8px; font-weight:400; margin:8px 0;">
+              <input type="checkbox" value="${p.player_id}" ${playingIds.has(Number(p.player_id)) ? 'checked' : ''} onchange="updateCount(${teamId})" style="width:auto;" />
+              ${p.full_name}${p.username ? ` <span class="pill" style="font-size:10px;">@${p.username}</span>` : ''}
+            </label>`).join('')
+        : `<p class="error-msg">${match.super_over_of_match_id
+          ? 'No players from this team were in the tied match playing XI.'
+          : 'No squad registered for this team yet — add players from the tournament page first.'}</p>`;
+      updateCount(teamId);
+    }
+    loadEligibility();
+  } catch (err) {
+    pageError.textContent = err.message;
+  }
+}
+
+function updateCount(teamId) {
+  const checked = document.querySelectorAll(`#players-${teamId} input:checked`).length;
+  document.getElementById(`count-${teamId}`).textContent = checked;
+}
+
+async function saveXI(teamId) {
+  const checkboxes = [...document.querySelectorAll(`#players-${teamId} input`)];
+  const playing_xi = checkboxes.filter(c => c.checked).map(c => Number(c.value));
+  const extras = checkboxes.filter(c => !c.checked).map(c => Number(c.value));
+  const msg = document.getElementById(`msg-${teamId}`);
+
+  if (playing_xi.length < 1) {
+    msg.className = 'error-msg';
+    msg.textContent = 'Select at least 1 player.';
+    return;
+  }
+  try {
+    const data = await api(`/matches/${matchId}/squad`, { method: 'POST', body: { team_id: teamId, playing_xi, extras } });
+    msg.className = 'success-msg';
+    msg.textContent = data.message || 'Saved!';
+    loadEligibility();
+  } catch (err) {
+    msg.className = 'error-msg';
+    msg.textContent = err.message;
+  }
+}
+
+async function loadEligibility() {
+  const banner = document.getElementById('eligibilityBanner');
+  try {
+    const e = await api(`/matches/${matchId}/eligibility`);
+    if (e.can_start) {
+      banner.innerHTML = `<span class="pill live">Ready</span> Both XIs are saved. Next, choose which team bats first.`;
+      document.getElementById('startMatchLink').href = `scoring?matchId=${matchId}`;
+      document.getElementById('startMatchLink').textContent = 'Choose batting team & start first innings';
+      document.getElementById('startMatchAction').hidden = false;
+    } else {
+      banner.innerHTML = `<span class="pill">Not ready yet</span>
+        Team 1: ${e.team1_ready ? '✅ ready' : '⏳ needs a player'} ·
+        Team 2: ${e.team2_ready ? '✅ ready' : '⏳ needs a player'}`;
+      document.getElementById('startMatchAction').hidden = true;
+    }
+  } catch (err) {
+    banner.innerHTML = '';
+    document.getElementById('startMatchAction').hidden = true;
+  }
+}
+
+load();
+</script>
+</body>
+</html>

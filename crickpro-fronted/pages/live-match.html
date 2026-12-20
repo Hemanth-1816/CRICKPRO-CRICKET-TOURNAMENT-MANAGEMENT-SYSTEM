@@ -1,0 +1,122 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Live Match — CrickPro</title>
+<link rel="stylesheet" href="../css/style.css" />
+<style>
+.live-match-page { max-width: 1260px; padding-bottom: 40px; }
+.live-match-title { margin: 0 0 8px; font-size: 38px; font-weight: 800; }
+.live-match-page .scoreboard-art { margin-top: 18px; padding: 30px 32px; border-radius: 10px; box-shadow: 0 9px 24px rgba(16,43,77,.16); }
+.live-match-page .sb-score { font-size: 58px; font-weight: 800; }
+.live-match-page .card { padding: 22px 24px; border: 1px solid #dce5f1; box-shadow: 0 5px 17px rgba(24,49,83,.05); }
+.live-match-page .card h3 { margin-bottom: 13px; font-size: 22px; font-weight: 800; }
+.live-score-table { width: 100%; border-collapse: collapse; font-size: 16px; }
+.live-score-table th { padding: 11px 9px; background: #eaf2fc; color: #174b8b; font-size: 15px; text-align: left; }
+.live-score-table td { padding: 12px 9px; border-bottom: 1px solid #e6ecf3; }
+.live-score-table td:not(:first-child), .live-score-table th:not(:first-child) { text-align: center; }
+.commentary-item { padding: 12px 14px; border-radius: 6px; border-left: 4px solid #1769e8; background: #f0f5fc; font-size: 15px; }
+@media (max-width: 600px) {
+  .live-match-title { font-size: 32px; }
+  .live-match-page .scoreboard-art { padding: 22px 18px; }
+  .live-match-page .sb-score { font-size: 46px; }
+  .live-match-page .card { padding: 17px; }
+  .live-score-table { font-size: 14px; }
+  .live-score-table th, .live-score-table td { padding: 9px 5px; }
+}
+</style>
+</head>
+<body>
+<div id="nav"></div>
+<div class="page live-match-page" style="padding-top:28px;">
+  <h1 class="live-match-title">Live match</h1>
+  <span class="pill live">Live</span>
+
+  <div class="scoreboard-art" style="margin-top:14px;">
+    <div class="sb-team" id="sb_team">—</div>
+    <div class="sb-score"><span id="sb_runs">0</span><span style="color:var(--chalk-dim); font-size:38px;">/<span id="sb_wkts">0</span></span></div>
+    <div class="sb-overs"><span id="sb_overs">0.0</span> overs</div>
+  </div>
+
+  <div style="display:flex; gap:20px; flex-wrap:wrap; margin-top:20px;">
+    <div class="card" style="flex:1; min-width:300px;">
+      <h3>Batting</h3>
+      <table class="live-score-table">
+        <thead><tr style="color:var(--chalk-dim); text-align:left;"><th>Batsman</th><th>R</th><th>B</th><th>4s</th><th>6s</th><th>SR</th></tr></thead>
+        <tbody id="battingBody"></tbody>
+      </table>
+    </div>
+    <div class="card" style="flex:1; min-width:300px;">
+      <h3>Bowling</h3>
+      <table class="live-score-table">
+        <thead><tr style="color:var(--chalk-dim); text-align:left;"><th>Bowler</th><th>O</th><th>R</th><th>W</th><th>Econ</th></tr></thead>
+        <tbody id="bowlingBody"></tbody>
+      </table>
+    </div>
+  </div>
+
+  <div class="card commentary-card">
+    <div class="commentary-heading"><div><span class="commentary-live-dot"></span><h3>Match commentary</h3></div><span class="commentary-live-label">BALL BY BALL</span></div>
+    <div id="commentaryFeed" class="commentary-feed"></div>
+  </div>
+</div>
+
+<script src="../js/api.js"></script>
+<script>
+requireLogin();
+document.getElementById('nav').innerHTML = renderNav('');
+
+const params = new URLSearchParams(window.location.search);
+const inningsId = params.get('inningsId');
+
+function economy(runs, balls) {
+  const overs = Math.floor(balls / 6) + (balls % 6) / 6;
+  return overs ? (runs / overs).toFixed(2) : '0.00';
+}
+function strikeRate(runs, balls) {
+  return balls ? ((runs / balls) * 100).toFixed(1) : '0.0';
+}
+
+async function refresh() {
+  try {
+    const data = await api(`/scoring/innings/${inningsId}/scorecard`);
+    document.getElementById('sb_runs').textContent = data.innings.total_runs;
+    document.getElementById('sb_wkts').textContent = data.innings.total_wickets;
+    document.getElementById('sb_overs').textContent = data.innings.overs_played;
+
+    document.getElementById('battingBody').innerHTML = data.batting.map(b => `
+      <tr><td>${b.full_name}${b.how_out ? '' : ' *'}</td><td>${b.runs}</td><td>${b.balls_faced}</td><td>${b.fours}</td><td>${b.sixes}</td><td>${strikeRate(b.runs, b.balls_faced)}</td></tr>
+    `).join('');
+
+    document.getElementById('bowlingBody').innerHTML = data.bowling.map(b => `
+      <tr><td>${b.full_name}</td><td>${Math.floor(b.legal_balls/6)}.${b.legal_balls%6}</td><td>${b.runs_conceded}</td><td>${b.wickets}</td><td>${economy(b.runs_conceded, b.legal_balls)}</td></tr>
+    `).join('');
+
+    const commentaryFeed = document.getElementById('commentaryFeed');
+    commentaryFeed.replaceChildren();
+    data.recent_commentary.forEach(c => {
+      const text = String(c.commentary_text || 'Delivery recorded.');
+      const isWicket = text.includes('🔴');
+      const isBoundary = text.includes('🎉') || text.includes('🏏');
+      const item = document.createElement('div');
+      item.className = `commentary-item${isWicket ? ' wicket' : isBoundary ? ' boundary' : ''}`;
+      const over = document.createElement('span');
+      over.className = 'commentary-over';
+      over.textContent = `${c.over_number}.${c.ball_number}`;
+      const commentary = document.createElement('span');
+      commentary.className = 'commentary-text';
+      commentary.textContent = text;
+      item.append(over, commentary);
+      commentaryFeed.appendChild(item);
+    });
+  } catch (err) {
+    console.error(err);
+  }
+}
+
+refresh();
+setInterval(refresh, 5000);
+</script>
+</body>
+</html>

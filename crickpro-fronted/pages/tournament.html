@@ -1,0 +1,417 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Manage Tournament — CrickPro</title>
+<link rel="stylesheet" href="../css/style.css" />
+<style>
+.tournament-page { max-width: 1260px; padding-bottom: 35px; }
+.tournament-title { margin: 0 0 9px; color: #172a48; font-size: 40px; font-weight: 800; line-height: 1.2; }
+.tournament-meta { color: #586b86; font-size: 17px; }
+.tournament-page .card h3 { font-size: 21px; font-weight: 800; }
+.tournament-page #teamsGrid { display: grid; grid-template-columns: repeat(auto-fit,minmax(270px,1fr)); gap: 16px; }
+.tournament-page #teamsGrid .card { border: 1px solid #dce5f1; box-shadow: 0 5px 16px rgba(24,49,83,.05); }
+.match-card { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 15px; margin-bottom: 14px; padding: 22px 24px; border: 1px solid #dce5f1; border-left: 5px solid #1769e8; border-radius: 9px; background: #fff; box-shadow: 0 5px 16px rgba(24,49,83,.05); }
+.match-card h3 { margin: 9px 0 5px !important; color: #172a48; font-size: 22px !important; font-weight: 800 !important; }
+.match-card p { margin: 5px 0; color: #586b86; font-size: 15px !important; }
+.match-card p[style*="--willow"] { color: #155fc3 !important; font-size: 16px !important; font-weight: 800; }
+.match-card-actions { display: flex; flex-wrap: wrap; gap: 9px; }
+.tournament-page .standings-table { min-width: 850px; }
+.tournament-page .standings-table th,
+.tournament-page .standings-table td { height: 60px; padding: 15px 18px; }
+.tabs { display: flex; gap: 8px; border-bottom: 1px solid var(--rule); margin: 24px 0 20px; overflow-x: auto; }
+.tab-btn { background: #eaf2fc; border: 1px solid #c8dcf6; border-radius: 6px 6px 0 0; color: #174b8b; font-family: var(--font-body); font-weight: 700; font-size: 16px; padding: 12px 18px; cursor: pointer; border-bottom: 3px solid transparent; white-space: nowrap; }
+.tab-btn.active { background: var(--leather); color: #fff; border-color: var(--leather); border-bottom-color: var(--leather); }
+@media (max-width: 760px) {
+  .tournament-title { font-size: 32px; }
+  .match-card { align-items: flex-start; padding: 18px; }
+  .match-card-actions { width: 100%; }
+}
+</style>
+</head>
+<body>
+<div id="nav"></div>
+<div class="page tournament-page" style="padding-top:28px;">
+  <div id="header"></div>
+  <p id="readOnlyNotice" class="card" style="color:var(--chalk-dim);" hidden>View-only tournament. Only the organizer can make changes.</p>
+
+  <div class="tabs">
+    <button class="tab-btn active" data-tab="teams" onclick="showTab('teams')">Teams & Squads</button>
+    <button class="tab-btn" data-tab="schedule" onclick="showTab('schedule')" hidden>Schedule</button>
+    <button class="tab-btn" data-tab="matches" onclick="showTab('matches')">Matches</button>
+    <button class="tab-btn" data-tab="points" onclick="showTab('points')">Points Table</button>
+    <button class="tab-btn" data-tab="playoffs" onclick="showTab('playoffs')" hidden>Playoffs</button>
+  </div>
+
+  <div id="tab-teams">
+    <div class="card" id="teamRegistration" hidden>
+      <h3>Register a team</h3>
+      <p id="teamCount" style="color:var(--chalk-dim);"></p>
+      <div style="display:flex; gap:10px;">
+        <input id="newTeamName" placeholder="Team name" style="flex:1;" />
+        <button class="btn small" id="registerTeamButton" onclick="addTeam()">Add team</button>
+      </div>
+      <p id="teamMsg"></p>
+    </div>
+    <div class="card" id="teamLimitControl" hidden>
+      <h3>Tournament team limit</h3>
+      <div style="display:flex; gap:10px; align-items:end;">
+        <div style="flex:1;"><label for="teamLimitInput">Maximum teams</label><input id="teamLimitInput" type="number" min="1" required /></div>
+        <button class="btn small" onclick="saveTeamLimit()">Save limit</button>
+      </div>
+      <p id="teamLimitMsg"></p>
+    </div>
+    <div id="teamsGrid"></div>
+  </div>
+
+  <div id="tab-schedule" style="display:none;" hidden>
+    <div class="card">
+      <h3>Auto-schedule the full league</h3>
+      <p style="color:var(--chalk-dim); font-size:14.5px;">Round-robin — every team plays every other team once.</p>
+      <div style="display:flex; gap:16px; flex-wrap:wrap;">
+        <div style="flex:1; min-width:160px;"><label>Start date</label><input id="s_start" type="date" /></div>
+        <div style="flex:1; min-width:160px;"><label>Venue (optional)</label><input id="s_venue" placeholder="Community Ground" /></div>
+        <div style="flex:1; min-width:140px;"><label>Days between matches</label><input id="s_gap" type="number" value="1" min="1" /></div>
+      </div>
+      <button class="btn" onclick="scheduleLeague()">Generate league fixtures</button>
+      <button class="btn secondary" onclick="undoLeagueSchedule()">Undo scheduled fixtures</button>
+      <p id="scheduleMsg"></p>
+    </div>
+  </div>
+
+  <div id="tab-matches" style="display:none;">
+    <div id="matchesList"></div>
+  </div>
+
+  <div id="tab-points" style="display:none;">
+    <div class="card" style="overflow-x:auto;">
+      <table class="standings-table">
+        <thead>
+          <tr style="color:var(--chalk-dim); text-align:left; border-bottom:1px solid var(--rule);">
+            <th style="padding:8px 6px;">#</th><th>Team</th><th>P</th><th>W</th><th>L</th><th>T</th><th>Pts</th><th>NRR</th>
+          </tr>
+        </thead>
+        <tbody id="tournamentPointsBody"></tbody>
+      </table>
+      <p id="tournamentPointsEmpty" style="display:none; color:var(--chalk-dim); padding:12px 6px;">Points table is unavailable.</p>
+    </div>
+  </div>
+
+  <div id="tab-playoffs" style="display:none;" hidden>
+    <div class="card">
+      <h3>Choose playoff format</h3>
+      <select id="playoffFormat">
+        <option value="top2_final_only">Top 2 — straight to the Final</option>
+        <option value="top3_one_semi">Top 3 — one Semi-Final, #1 goes direct to Final</option>
+        <option value="top4_two_semis">Top 4 — two Semi-Finals</option>
+      </select>
+      <button class="btn small" onclick="savePlayoffFormat()">Save format</button>
+      <p id="formatMsg"></p>
+    </div>
+    <div class="card">
+      <h3>Generate playoff fixtures</h3>
+      <div style="display:flex; gap:16px; flex-wrap:wrap;">
+        <div style="flex:1; min-width:160px;"><label>Start date</label><input id="p_start" type="date" /></div>
+        <div style="flex:1; min-width:160px;"><label>Venue</label><input id="p_venue" placeholder="Finals Venue" /></div>
+      </div>
+      <button class="btn" onclick="generatePlayoffs()">Generate from points table</button>
+      <p id="playoffMsg"></p>
+    </div>
+  </div>
+</div>
+
+<script src="../js/api.js"></script>
+<script>
+requireLogin();
+document.getElementById('nav').innerHTML = renderNav('dashboard.html');
+
+const params = new URLSearchParams(window.location.search);
+const tournamentId = params.get('id');
+const hasTournamentId = /^\d+$/.test(tournamentId || '') && Number(tournamentId) > 0;
+let tournamentLimit = 0;
+let isTournamentOwner = false;
+
+function getSuperOverSetupUrl(tiedMatchId) {
+  const url = new URL('stadalone-match.html', window.location.href);
+  url.searchParams.set('tieMatchId', tiedMatchId);
+  return url.href;
+}
+
+function isTiedMatch(match) {
+  if (match.status !== 'completed' || match.winner_team_id) return false;
+  if (match.result_note === 'Match tied.') return true;
+  return match.innings1_runs !== null && match.innings1_runs !== undefined
+    && match.innings2_runs !== null && match.innings2_runs !== undefined
+    && Number(match.innings1_runs) === Number(match.innings2_runs);
+}
+
+function showTab(tab) {
+  ['teams','schedule','matches','points','playoffs'].forEach(t => {
+    document.getElementById('tab-' + t).style.display = t === tab ? 'block' : 'none';
+    document.querySelector(`.tab-btn[data-tab="${t}"]`).classList.toggle('active', t === tab);
+  });
+  if (tab === 'matches') loadMatches();
+  if (tab === 'points') loadTournamentPointsTable();
+}
+
+async function loadHeader() {
+  const t = await api(`/tournaments/${tournamentId}`);
+  isTournamentOwner = t.is_owner;
+  tournamentLimit = Number(t.num_teams);
+  document.getElementById('readOnlyNotice').hidden = isTournamentOwner;
+  document.getElementById('teamRegistration').hidden = !isTournamentOwner;
+  document.getElementById('teamLimitControl').hidden = !isTournamentOwner;
+  document.querySelector('.tab-btn[data-tab="schedule"]').hidden = !isTournamentOwner;
+  document.querySelector('.tab-btn[data-tab="playoffs"]').hidden = !isTournamentOwner;
+  document.getElementById('tab-schedule').hidden = !isTournamentOwner;
+  document.getElementById('tab-playoffs').hidden = !isTournamentOwner;
+  document.getElementById('teamLimitInput').value = tournamentLimit;
+  document.getElementById('header').innerHTML = `
+    <h1 class="tournament-title">${t.name}</h1>
+    <p class="tournament-meta">
+      <span class="pill">${t.status.replace('_',' ')}</span>
+      &nbsp; Up to ${t.num_teams} teams · ${t.overs_per_match} overs · ${t.ball_type} ball
+    </p>`;
+  if (t.status === 'completed') {
+    const champion = document.createElement('div');
+    champion.className = 'champion-banner';
+    const trophy = document.createElement('span');
+    trophy.className = 'champion-trophy';
+    trophy.textContent = '🏆';
+    const copy = document.createElement('span');
+    copy.className = 'champion-copy';
+    const title = document.createElement('strong');
+    title.textContent = t.winner_name
+      ? `${t.winner_name} are the tournament champions!`
+      : 'Tournament completed';
+    const detail = document.createElement('small');
+    detail.textContent = t.winner_name
+      ? 'Congratulations on lifting the trophy.'
+      : 'The final does not have a recorded winner.';
+    copy.append(title, detail);
+    champion.append(trophy, copy);
+    document.getElementById('header').appendChild(champion);
+  }
+  document.getElementById('playoffFormat').value = t.playoff_format || 'top4_two_semis';
+}
+
+async function loadTeams() {
+  const teams = await api(`/teams/tournament/${tournamentId}`);
+  const grid = document.getElementById('teamsGrid');
+  if (!teams.length) {
+    document.getElementById('teamCount').textContent = `0 of ${tournamentLimit} teams registered`;
+    document.getElementById('registerTeamButton').disabled = tournamentLimit < 1;
+    grid.innerHTML = `<div class="card" style="color:var(--chalk-dim);">No teams registered yet.</div>`;
+    return;
+  }
+  document.getElementById('teamCount').textContent = `${teams.length} of ${tournamentLimit} teams registered${teams.length >= tournamentLimit ? ' · limit reached' : ''}`;
+  document.getElementById('registerTeamButton').disabled = teams.length >= tournamentLimit;
+  grid.innerHTML = teams.map(t => `
+    <div class="card">
+      <h3>${t.team_name}</h3>
+      <div id="squad-${t.team_id}" style="color:var(--chalk-dim); font-size:14.5px;">Loading squad…</div>
+      ${isTournamentOwner ? `<div style="display:flex; gap:8px; margin-top:12px;">
+        <input id="squadSearch-${t.team_id}" placeholder="Add player by username" style="flex:1;" />
+        <button class="btn small" onclick="addToSquad(${t.team_id})">Add</button>
+      </div>` : ''}
+      <p id="squadMsg-${t.team_id}"></p>
+      ${isTournamentOwner ? `<button class="btn small secondary" onclick="removeTeam(${t.team_id})">Remove team</button>` : ''}
+    </div>
+  `).join('');
+  teams.forEach(t => loadSquad(t.team_id));
+}
+
+async function loadSquad(teamId) {
+  const squad = await api(`/teams/${teamId}/squad`);
+  const el = document.getElementById(`squad-${teamId}`);
+  el.innerHTML = squad.length
+    ? squad.map(p => `@${p.username} — ${p.full_name}${isTournamentOwner ? ` <button class="btn small secondary" style="padding:2px 8px; margin-left:6px;" onclick="removeFromSquad(${teamId},${p.player_id})">✕</button>` : ''}`).join('<br/>')
+    : 'No players yet.';
+}
+
+async function addTeam() {
+  const name = document.getElementById('newTeamName').value.trim();
+  const msg = document.getElementById('teamMsg');
+  try {
+    await api('/teams', { method: 'POST', body: { tournament_id: Number(tournamentId), team_name: name } });
+    document.getElementById('newTeamName').value = '';
+    msg.className = 'success-msg'; msg.textContent = 'Team added.';
+    await loadTeams();
+  } catch (err) { msg.className = 'error-msg'; msg.textContent = err.message; }
+}
+
+async function saveTeamLimit() {
+  const msg = document.getElementById('teamLimitMsg');
+  try {
+    await api(`/tournaments/${tournamentId}/team-limit`, {
+      method: 'PATCH', body: { num_teams: Number(document.getElementById('teamLimitInput').value) }
+    });
+    msg.className = 'success-msg'; msg.textContent = 'Team limit updated.';
+    await loadHeader();
+    await loadTeams();
+  } catch (err) { msg.className = 'error-msg'; msg.textContent = err.message; }
+}
+
+async function removeTeam(teamId) {
+  if (!confirm('Remove this team from the tournament?')) return;
+  const msg = document.getElementById('teamMsg');
+  try {
+    await api(`/teams/${teamId}`, { method: 'DELETE' });
+    msg.className = 'success-msg'; msg.textContent = 'Team removed.';
+    await loadTeams();
+  } catch (err) { msg.className = 'error-msg'; msg.textContent = err.message; }
+}
+
+async function addToSquad(teamId) {
+  const input = document.getElementById(`squadSearch-${teamId}`);
+  const msg = document.getElementById(`squadMsg-${teamId}`);
+  try {
+    await api(`/teams/${teamId}/squad`, { method: 'POST', body: { player_username: input.value.trim(), tournament_id: Number(tournamentId) } });
+    input.value = '';
+    msg.className = 'success-msg'; msg.textContent = 'Added!';
+    loadSquad(teamId);
+  } catch (err) { msg.className = 'error-msg'; msg.textContent = err.message; }
+}
+
+async function removeFromSquad(teamId, playerId) {
+  await api(`/teams/${teamId}/squad/${playerId}`, { method: 'DELETE' });
+  loadSquad(teamId);
+}
+
+async function scheduleLeague() {
+  const msg = document.getElementById('scheduleMsg');
+  try {
+    const data = await api('/matches/schedule-league', { method: 'POST', body: {
+      tournament_id: Number(tournamentId),
+      start_date: document.getElementById('s_start').value,
+      venue: document.getElementById('s_venue').value,
+      days_between_matches: Number(document.getElementById('s_gap').value)
+    }});
+    msg.className = 'success-msg'; msg.textContent = data.message;
+  } catch (err) { msg.className = 'error-msg'; msg.textContent = err.message; }
+}
+
+async function undoLeagueSchedule() {
+  const msg = document.getElementById('scheduleMsg');
+  if (!confirm('Remove all generated league fixtures and their selected squads? This is only allowed before any match starts.')) return;
+  try {
+    const data = await api(`/matches/tournament/${tournamentId}/schedule-league`, { method: 'DELETE' });
+    msg.className = 'success-msg'; msg.textContent = data.message;
+    await loadHeader();
+  } catch (err) { msg.className = 'error-msg'; msg.textContent = err.message; }
+}
+
+async function loadMatches() {
+  const list = document.getElementById('matchesList');
+  const matches = await api(`/matches/tournament/${tournamentId}`);
+  if (!matches.length) {
+    list.innerHTML = `<div class="card" style="color:var(--chalk-dim);">No matches scheduled yet.</div>`;
+    return;
+  }
+  const resultForMatch = (match) => {
+    if (match.super_over_status && match.super_over_status !== 'completed') {
+      return `Super Over ${match.super_over_status}.`;
+    }
+    if (match.super_over_winner_name) {
+      return `Super Over winner: ${match.super_over_winner_name}${match.super_over_result_note ? ` · ${match.super_over_result_note}` : ''}`;
+    }
+    if (match.super_over_status === 'completed' && match.super_over_result_note === 'Match tied.') {
+      return 'Match tied after Super Over; another Super Over is needed.';
+    }
+    if (match.winner_team_id) {
+      const winnerName = Number(match.winner_team_id) === Number(match.team1_id) ? match.team1_name : match.team2_name;
+      return `Winner: ${winnerName}${match.result_note ? ` · ${match.result_note}` : ''}`;
+    }
+    if (match.result_note) return match.result_note;
+    if (match.status !== 'completed' || match.innings1_runs == null || match.innings2_runs == null) return '';
+    if (Number(match.innings1_runs) === Number(match.innings2_runs)) return 'Match tied.';
+    const winningTeamId = Number(match.innings1_runs) > Number(match.innings2_runs)
+      ? match.innings1_batting_team_id
+      : match.innings2_batting_team_id;
+    const winnerName = Number(winningTeamId) === Number(match.team1_id) ? match.team1_name : match.team2_name;
+    return `Winner: ${winnerName}`;
+  };
+  list.innerHTML = matches.map(m => `
+    <div class="match-card">
+      <div>
+        <span class="pill ${m.status === 'live' ? 'live' : ''}">${m.match_type} · ${m.status}</span>
+        <h3 style="margin:8px 0 2px;">${m.team1_name} vs ${m.team2_name}</h3>
+        <p style="color:var(--chalk-dim); font-size:14px;">${new Date(m.match_datetime).toLocaleString()} ${m.venue ? '· ' + m.venue : ''}</p>
+        <p style="color:var(--chalk-dim); font-size:14px;">${m.overs} overs · ${m.ball_type} ball</p>
+        ${m.innings1_runs !== null && m.innings1_runs !== undefined ? `<p style="font-size:14px;">1st innings · ${m.innings1_batting_team_id === m.team1_id ? m.team1_name : m.team2_name}: ${m.innings1_runs}/${m.innings1_wickets} (${m.innings1_overs} overs)</p>` : ''}
+        ${m.innings2_runs !== null && m.innings2_runs !== undefined ? `<p style="font-size:14px;">2nd innings · ${m.innings2_batting_team_id === m.team1_id ? m.team1_name : m.team2_name}: ${m.innings2_runs}/${m.innings2_wickets} (${m.innings2_overs} overs)</p>` : ''}
+        ${resultForMatch(m) ? `<p style="color:var(--willow); font-size:14px;">${resultForMatch(m)}</p>` : ''}
+        ${isTiedMatch(m)
+          && (!m.super_over_status || (m.super_over_status === 'completed' && m.super_over_result_note === 'Match tied.'))
+          ? `<a class="btn small" href="${getSuperOverSetupUrl(m.match_id)}">Set up Super Over</a>`
+          : ''}
+        ${m.super_over_match_id && m.super_over_status !== 'completed'
+          ? `<a class="btn small" href="scoring?matchId=${m.super_over_match_id}">${m.super_over_status === 'live' ? 'Continue Super Over' : 'Start Super Over'}</a>`
+          : ''}
+      </div>
+      <div class="match-card-actions">
+        <a class="btn small secondary" href="match-details?matchId=${m.match_id}">Details</a>
+        ${isTournamentOwner ? `<a class="btn small secondary" href="match-squad?matchId=${m.match_id}">Playing XI</a>
+        <a class="btn small" href="scoring?matchId=${m.match_id}">Score</a>` : ''}
+      </div>
+    </div>
+  `).join('');
+}
+
+async function loadTournamentPointsTable() {
+  const body = document.getElementById('tournamentPointsBody');
+  const empty = document.getElementById('tournamentPointsEmpty');
+  try {
+    const rows = await api(`/points/tournament/${tournamentId}`);
+    empty.style.display = rows.length ? 'none' : 'block';
+    body.innerHTML = rows.map((row, index) => `
+      <tr class="${index === 0 ? 'top-team' : ''}">
+        <td class="${index === 0 ? 'first-rank' : ''}">${index === 0 ? '🏆' : index + 1}</td><td class="team-name-cell">${row.team_name}</td><td>${row.played}</td><td>${row.won}</td>
+        <td>${row.lost}</td><td>${row.tied}</td><td class="points-cell">${row.points}</td>
+        <td>${row.net_run_rate > 0 ? '+' : ''}${row.net_run_rate}</td>
+      </tr>
+    `).join('');
+  } catch (err) {
+    body.innerHTML = '';
+    empty.textContent = err.message;
+    empty.style.display = 'block';
+  }
+}
+
+async function savePlayoffFormat() {
+  const msg = document.getElementById('formatMsg');
+  try {
+    await api(`/tournaments/${tournamentId}/playoff-format`, { method: 'PATCH', body: { playoff_format: document.getElementById('playoffFormat').value } });
+    msg.className = 'success-msg'; msg.textContent = 'Saved.';
+  } catch (err) { msg.className = 'error-msg'; msg.textContent = err.message; }
+}
+
+async function generatePlayoffs() {
+  const msg = document.getElementById('playoffMsg');
+  try {
+    const data = await api('/matches/generate-playoffs', { method: 'POST', body: {
+      tournament_id: Number(tournamentId),
+      start_date: document.getElementById('p_start').value,
+      venue: document.getElementById('p_venue').value
+    }});
+    msg.className = 'success-msg'; msg.textContent = data.message;
+  } catch (err) { msg.className = 'error-msg'; msg.textContent = err.message; }
+}
+
+if (hasTournamentId) {
+  loadHeader().then(loadTeams).then(() => {
+    if (params.get('tab') === 'matches') showTab('matches');
+  });
+} else {
+  document.getElementById('header').innerHTML =
+    '<p class="error-msg">No tournament was selected. Open one from <a href="dashboard.html">My Tournaments</a>.</p>';
+  document.querySelector('.tabs').hidden = true;
+  document.querySelector('.tabs').style.display = 'none';
+  ['tab-teams', 'tab-schedule', 'tab-matches', 'tab-playoffs'].forEach((tabId) => {
+    document.getElementById(tabId).hidden = true;
+  });
+}
+</script>
+</body>
+</html>

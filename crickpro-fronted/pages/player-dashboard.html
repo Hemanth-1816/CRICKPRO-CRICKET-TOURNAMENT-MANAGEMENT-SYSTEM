@@ -1,0 +1,242 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>My Cricket — CrickPro</title>
+<link rel="stylesheet" href="../css/style.css" />
+<style>
+.player-page { max-width: 1300px; padding-bottom: 45px; }
+.player-hero { position: relative; display: flex; justify-content: space-between; align-items: center; min-height: 190px; overflow: hidden; margin-bottom: 0; padding: 32px 38px; border-radius: 14px; background: linear-gradient(112deg, #122746 0%, #174d88 65%, #1d6cbd 100%); color: #fff; box-shadow: 0 12px 30px rgba(16,43,77,.18); }
+.player-hero::after { content: ""; position: absolute; width: 270px; height: 270px; top: -112px; right: 7%; border: 1px solid rgba(255,255,255,.13); border-radius: 50%; box-shadow: 0 0 0 25px rgba(255,255,255,.035),0 0 0 58px rgba(255,255,255,.03); }
+.player-hero-copy { position: relative; z-index: 1; }
+.player-hero h1 { margin: 4px 0 0; color: #fff; font-size: 44px; font-weight: 800; line-height: 1.15; }
+.player-hero p { margin: 8px 0 0; color: #dceaff; font-size: 18px; }
+.player-hero-mark { position: relative; z-index: 1; display: grid; place-items: center; width: 94px; height: 94px; border: 1px solid rgba(255,255,255,.3); border-radius: 50%; background: rgba(255,255,255,.1); color: #fff; font-size: 48px; }
+.player-summary { display: flex; justify-content: space-between; align-items: center; gap: 15px; margin: 18px 0 8px; }
+.player-summary h2 { margin: 0; color: #172a48; font-size: 22px; font-weight: 800; }
+.player-summary p { margin: 3px 0 0; color: #586b86; font-size: 15px; }
+.player-skills { display: flex; flex-wrap: wrap; gap: 8px; margin: 11px 0 18px !important; }
+.player-skills .pill { padding: 7px 12px; border: 1px solid #c9dcf6; background: #eaf2fc; color: #174b8b; font-size: 14px; font-weight: 700; }
+.skills-card { margin: 0 0 23px !important; padding: 20px 23px; border: 1px solid #dce5f1; border-radius: 10px; }
+.skills-card label { margin-top: 0; font-size: 16px; }
+.skills-card input { min-height: 48px; }
+.skills-card > p:first-of-type { font-size: 14px !important; }
+.player-stat-grid { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 16px; margin: 18px 0 24px; }
+.player-stat { position: relative; overflow: hidden; text-align: left; padding: 25px 27px; border: 1px solid #dce5f1; border-radius: 11px; box-shadow: 0 6px 20px rgba(24,49,83,.055); }
+.player-stat::after { content: ""; position: absolute; top: -24px; right: -20px; width: 108px; height: 108px; border-radius: 50%; background: #eaf2fc; }
+.player-stat::before { content: ""; position: absolute; top: -11px; right: -7px; width: 82px; height: 82px; border: 1px solid #d3e3f7; border-radius: 50%; z-index: 1; }
+.player-stat-value { position: relative; z-index: 2; color: #155fc3; font-size: 48px; font-weight: 800; line-height: 1.1; }
+.player-stat-label { position: relative; z-index: 2; margin-top: 7px; color: #4e627d; font-size: 16px; font-weight: 700; }
+.player-tabs { display: flex; gap: 9px; margin: 25px 0 17px; padding-bottom: 12px; border-bottom: 1px solid #dce5f1; }
+.player-tabs .tab-btn { padding: 11px 18px; border: 1px solid #c8dcf6; border-radius: 7px; background: #fff; color: #174b8b; font-family: var(--font-body); font-weight: 700; font-size: 16px; cursor: pointer; transition: background .15s ease,color .15s ease; }
+.player-tabs .tab-btn.active { border-color: #1769e8; background: #1769e8; color: #fff; box-shadow: 0 4px 11px rgba(23,105,232,.2); }
+.player-performance-grid { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 17px; }
+.performance-section { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 17px; }
+.performance-card { margin-bottom: 17px; padding: 25px 27px; border: 1px solid #dce5f1; border-radius: 11px; box-shadow: 0 5px 18px rgba(24,49,83,.05); }
+.performance-card h3 { margin-bottom: 15px; color: #172a48; font-size: 23px; font-weight: 800; }
+.stat-row td { padding: 13px 7px; border-bottom: 1px solid #e7edf5; font-size: 17px; }
+.stat-row td:last-child { color: #155fc3 !important; font-weight: 800; }
+.player-match-card { margin-bottom: 13px; padding: 22px 25px; border: 1px solid #dce5f1; border-left: 5px solid #1769e8; border-radius: 10px; box-shadow: 0 5px 17px rgba(24,49,83,.05); }
+.player-match-card h3 { color: #172a48; font-size: 22px; font-weight: 800; }
+.player-match-card p { font-size: 16px !important; }
+.highlights-card { margin-top: 24px; padding: 24px 27px; border: 1px solid #dce5f1; border-radius: 11px; }
+.highlights-card h3 { font-size: 23px; font-weight: 800; }
+.highlights-card #highlightsList { font-size: 17px; line-height: 1.7; }
+.highlights-card #highlightsList p { margin: 10px 0; padding: 12px 14px; border-radius: 7px; background: #f0f5fc; }
+@media (max-width: 760px) {
+  .player-hero { min-height: 160px; padding: 23px; }
+  .player-hero h1 { font-size: 36px; }
+  .player-hero p { max-width: 35ch; font-size: 16px; }
+  .player-hero-mark { width: 70px; height: 70px; font-size: 36px; }
+  .player-stat-grid { gap: 10px; }
+  .player-stat { padding: 18px; }
+  .player-stat-value { font-size: 39px; }
+  .performance-section { grid-template-columns: 1fr; gap: 0; }
+}
+@media (max-width: 460px) {
+  .player-stat-grid { grid-template-columns: 1fr; }
+  .player-hero-mark { display: none; }
+  .player-hero h1 { font-size: 32px; }
+  .player-summary { align-items: flex-start; flex-direction: column; }
+}
+</style>
+</head>
+<body>
+<div id="nav"></div>
+<div class="page player-page" style="padding-top:28px;">
+  <header class="player-hero">
+    <div class="player-hero-copy">
+      <span class="eyebrow" style="color:#b9d5fa; font-size:13px; font-weight:800; letter-spacing:1.5px;">YOUR PLAYER PROFILE</span>
+      <h1 id="playerName">My Cricket</h1>
+      <p>Your match history, performance, and cricket journey at a glance.</p>
+    </div>
+    <div class="player-hero-mark" aria-hidden="true">🏏</div>
+  </header>
+  <div class="player-summary">
+    <div><h2>Your cricket skills</h2><p>Show your teammates what you bring to the pitch.</p></div>
+  </div>
+  <div id="skillsRow" class="player-skills"></div>
+  <form id="skillsForm" class="card skills-card" style="margin-bottom:18px;">
+    <label for="skillsInput">Edit your skills</label>
+    <input id="skillsInput" maxlength="819" placeholder="For example: batting, fast bowling, wicketkeeping" />
+    <p style="color:var(--chalk-dim); font-size:14px;">Separate skills with commas. Each skill can be up to 40 characters.</p>
+    <button class="btn small" id="saveSkillsButton" type="submit">Save skills</button>
+    <p id="skillsMessage" role="status"></p>
+  </form>
+
+  <div class="player-summary">
+    <div><h2>Career snapshot</h2><p>Your numbers across completed matches.</p></div>
+  </div>
+  <div class="player-stat-grid">
+    <div class="card player-stat">
+      <div class="player-stat-value" id="s_runs">0</div>
+      <div class="player-stat-label">Career runs</div>
+    </div>
+    <div class="card player-stat">
+      <div class="player-stat-value" id="s_wickets">0</div>
+      <div class="player-stat-label">Career wickets</div>
+    </div>
+    <div class="card player-stat">
+      <div class="player-stat-value" id="s_catches">0</div>
+      <div class="player-stat-label">Career catches</div>
+    </div>
+  </div>
+
+  <div class="player-tabs">
+    <button class="tab-btn active" data-tab="matches" onclick="showTab('matches')">My matches</button>
+    <button class="tab-btn" data-tab="performance" onclick="showTab('performance')">My performance</button>
+  </div>
+
+  <div id="tab-matches"><div id="matchesList"></div></div>
+
+  <div id="tab-performance" style="display:none;">
+    <div class="performance-section">
+      <div class="card performance-card">
+        <h3>Batting</h3>
+        <table style="width:100%;"><tbody id="battingTable"></tbody></table>
+      </div>
+      <div class="card performance-card">
+        <h3>Bowling</h3>
+        <table style="width:100%;"><tbody id="bowlingTable"></tbody></table>
+      </div>
+    </div>
+    <div class="card performance-card">
+      <h3>Fielding</h3>
+      <table style="width:100%;"><tbody id="fieldingTable"></tbody></table>
+    </div>
+  </div>
+
+  <div class="card highlights-card">
+    <h3>Highlights ✨</h3>
+    <div id="highlightsList"></div>
+  </div>
+</div>
+
+<script src="../js/api.js"></script>
+<script>
+requireLogin();
+document.getElementById('nav').innerHTML = renderNav('player-dashboard.html');
+
+function showTab(tab) {
+  ['matches','performance'].forEach(t => {
+    document.getElementById('tab-' + t).style.display = t === tab ? 'block' : 'none';
+    document.querySelector(`.tab-btn[data-tab="${t}"]`).classList.toggle('active', t === tab);
+  });
+}
+
+function statRow(label, value) {
+  return `<tr class="stat-row"><td>${label}</td><td style="text-align:right; color:var(--willow);">${value ?? '—'}</td></tr>`;
+}
+
+async function load() {
+  const data = await api('/players/me');
+  document.getElementById('playerName').textContent = data.profile.full_name;
+  document.getElementById('s_runs').textContent = data.batting.runs || 0;
+  document.getElementById('s_wickets').textContent = data.bowling.wickets || 0;
+  document.getElementById('s_catches').textContent = data.fielding.catches || 0;
+
+  const skills = data.skills || [];
+  const skillsRow = document.getElementById('skillsRow');
+  skillsRow.replaceChildren();
+  if (skills.length) {
+    skills.forEach(skill => {
+      const pill = document.createElement('span');
+      pill.className = 'pill';
+      pill.style.marginRight = '6px';
+      pill.textContent = skill;
+      skillsRow.appendChild(pill);
+    });
+  } else {
+    const emptyMessage = document.createElement('span');
+    emptyMessage.style.color = 'var(--chalk-dim)';
+    emptyMessage.style.fontSize = '14px';
+    emptyMessage.textContent = 'Add your cricket skills below.';
+    skillsRow.appendChild(emptyMessage);
+  }
+  document.getElementById('skillsInput').value = skills.join(', ');
+
+  document.getElementById('battingTable').innerHTML =
+    statRow('Innings', data.batting.innings_batted) +
+    statRow('Runs', data.batting.runs) +
+    statRow('Balls faced', data.batting.balls_faced) +
+    statRow('4s', data.batting.fours) +
+    statRow('6s', data.batting.sixes) +
+    statRow('Strike rate', data.batting.strike_rate);
+
+  document.getElementById('bowlingTable').innerHTML =
+    statRow('Overs', data.bowling.overs_bowled) +
+    statRow('Runs conceded', data.bowling.runs_conceded) +
+    statRow('Wickets', data.bowling.wickets) +
+    statRow('Economy', data.bowling.economy);
+
+  document.getElementById('fieldingTable').innerHTML =
+    statRow('Catches', data.fielding.catches) +
+    statRow('Stumpings', data.fielding.stumpings) +
+    statRow('Run-outs involved', data.fielding.runouts_involved);
+
+  const list = document.getElementById('matchesList');
+  list.innerHTML = data.matches.length ? data.matches.map(m => `
+    <div class="card player-match-card" style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px;">
+      <div>
+        <span class="pill">${m.match_type}</span>
+        <h3 style="margin:8px 0 2px;">${m.team1_name} vs ${m.team2_name}</h3>
+        <p style="color:var(--chalk-dim); font-size:14px;">${new Date(m.match_datetime).toLocaleDateString()} ${m.result_note ? '· ' + m.result_note : ''}</p>
+        ${m.player_of_match_name ? `<p style="color:var(--chalk-dim); font-size:14px;">Player of the match: ${m.player_of_match_name}</p>` : ''}
+      </div>
+    </div>
+  `).join('') : `<div class="card" style="color:var(--chalk-dim);">No completed matches yet — get out there. 🏏</div>`;
+
+  document.getElementById('highlightsList').innerHTML = data.highlights.length
+    ? data.highlights.map(m => `<p>🏆 ${m.match_type.toUpperCase()}: ${m.team1_name} vs ${m.team2_name} — ${m.result_note || 'Result pending'}${m.player_of_match_name ? ` · Player of the match: ${m.player_of_match_name}` : ''}</p>`).join('')
+    : `<p style="color:var(--chalk-dim); font-size:14.5px;">No playoff highlights yet.</p>`;
+}
+
+document.getElementById('skillsForm').addEventListener('submit', async (event) => {
+  event.preventDefault();
+  const button = document.getElementById('saveSkillsButton');
+  const message = document.getElementById('skillsMessage');
+  const skills = document.getElementById('skillsInput').value
+    .split(',')
+    .map(skill => skill.trim())
+    .filter(Boolean);
+  button.disabled = true;
+  message.className = '';
+  message.textContent = '';
+  try {
+    const data = await api('/players/me/skills', { method: 'PUT', body: { skills } });
+    message.className = 'success-msg';
+    message.textContent = data.message;
+    await load();
+  } catch (err) {
+    message.className = 'error-msg';
+    message.textContent = err.message;
+  } finally {
+    button.disabled = false;
+  }
+});
+
+load();
+</script>
+</body>
+</html>

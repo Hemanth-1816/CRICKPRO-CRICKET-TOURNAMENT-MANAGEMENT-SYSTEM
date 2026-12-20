@@ -1,0 +1,138 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Points Table — CrickPro</title>
+<link rel="stylesheet" href="../css/style.css" />
+</head>
+<body>
+<div id="nav"></div>
+<div class="page" style="padding-top:28px;">
+  <header class="standings-header">
+    <div><span class="eyebrow">TOURNAMENT CENTRAL</span><h1>Points Table</h1><p>Track every team’s run to the top.</p></div>
+    <span class="standings-icon" aria-hidden="true">🏆</span>
+  </header>
+  <section id="championBanner" class="champion-banner points-champion" hidden></section>
+
+  <div class="standings-filter">
+    <label for="tournamentSelect">Select tournament</label>
+    <select id="tournamentSelect" onchange="loadTable()"></select>
+  </div>
+
+  <div class="standings-card">
+    <div class="standings-card-heading"><div><h2>League standings</h2><p>Teams ranked by points, then net run rate.</p></div><span id="teamCount" class="standings-count"></span></div>
+    <div class="standings-table-wrap">
+      <table class="standings-table">
+        <thead><tr><th>#</th><th>Team</th><th>Played</th><th>Won</th><th>Lost</th><th>Tied</th><th>Points</th><th>NRR</th></tr></thead>
+        <tbody id="tableBody"></tbody>
+      </table>
+      <div id="emptyState" class="standings-empty" style="display:none;">No matches completed yet for this tournament.</div>
+    </div>
+  </div>
+</div>
+
+<script src="../js/api.js"></script>
+<script>
+requireLogin();
+document.getElementById('nav').innerHTML = renderNav('points-table.html');
+
+async function loadTournaments() {
+  const empty = document.getElementById('emptyState');
+  try {
+    const tournaments = await api('/tournaments');
+    const sel = document.getElementById('tournamentSelect');
+    sel.replaceChildren();
+    tournaments.forEach((tournament) => {
+      const option = document.createElement('option');
+      option.value = tournament.tournament_id;
+      option.textContent = tournament.name;
+      sel.appendChild(option);
+    });
+    if (tournaments.length) {
+      loadTable();
+    } else {
+      empty.textContent = 'No tournaments are available yet.';
+      empty.style.display = 'block';
+    }
+  } catch (err) {
+    empty.textContent = err.message;
+    empty.style.display = 'block';
+  }
+}
+
+async function loadTable() {
+  const id = document.getElementById('tournamentSelect').value;
+  const champion = document.getElementById('championBanner');
+  if (!id) {
+    champion.hidden = true;
+    return;
+  }
+  try {
+  const [rows, tournaments] = await Promise.all([
+    api(`/points/tournament/${id}`),
+    api('/tournaments')
+  ]);
+  const selected = tournaments.find((tournament) => String(tournament.tournament_id) === String(id));
+  const body = document.getElementById('tableBody');
+  const empty = document.getElementById('emptyState');
+  document.getElementById('teamCount').textContent = `${rows.length} team${rows.length === 1 ? '' : 's'}`;
+  champion.hidden = !selected || selected.status !== 'completed';
+  champion.replaceChildren();
+  if (!champion.hidden) {
+    const trophy = document.createElement('span');
+    trophy.className = 'champion-trophy';
+    trophy.textContent = '🏆';
+    const copy = document.createElement('span');
+    copy.className = 'champion-copy';
+    const title = document.createElement('strong');
+    title.textContent = selected.winner_name
+      ? `${selected.winner_name} are the tournament champions!`
+      : 'Tournament completed';
+    const detail = document.createElement('small');
+    detail.textContent = selected.winner_name
+      ? 'Congratulations on winning the final.'
+      : 'The final does not have a recorded winner.';
+    copy.append(title, detail);
+    champion.append(trophy, copy);
+  }
+  if (!rows.length || rows.every(r => r.played === 0)) {
+    body.innerHTML = ''; empty.style.display = 'block';
+    return;
+  }
+  empty.style.display = 'none';
+  body.replaceChildren();
+  rows.forEach((row, index) => {
+    const tr = document.createElement('tr');
+    if (index === 0) tr.className = 'top-team';
+    const values = [
+      index === 0 ? '🏆' : String(index + 1),
+      row.team_name,
+      row.played,
+      row.won,
+      row.lost,
+      row.tied,
+      row.points,
+      `${Number(row.net_run_rate) > 0 ? '+' : ''}${row.net_run_rate}`
+    ];
+    values.forEach((value, valueIndex) => {
+      const cell = document.createElement('td');
+      cell.textContent = String(value ?? '0');
+      if (valueIndex === 1) cell.className = 'team-name-cell';
+      if (valueIndex === 6) cell.className = 'points-cell';
+      if (valueIndex === 0 && index === 0) cell.className = 'rank-cell first-rank';
+      tr.appendChild(cell);
+    });
+    body.appendChild(tr);
+  });
+  } catch (err) {
+    document.getElementById('tableBody').replaceChildren();
+    empty.textContent = err.message;
+    empty.style.display = 'block';
+  }
+}
+
+loadTournaments();
+</script>
+</body>
+</html>

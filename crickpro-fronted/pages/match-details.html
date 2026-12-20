@@ -1,0 +1,168 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Match Details — CrickPro</title>
+<link rel="stylesheet" href="../css/style.css" />
+<style>
+.match-details-page { max-width: 1260px; padding-bottom: 40px; }
+.match-detail-title { margin: 4px 0 8px; color: #172a48; font-size: 38px; font-weight: 800; }
+.match-details-page h2 { margin: 27px 0 14px; font-size: 25px; font-weight: 800; }
+.match-details-page h3 { font-size: 21px; font-weight: 800; }
+.match-details-page h4 { margin: 17px 0 8px; font-size: 17px; font-weight: 800; }
+.stat-table { width:100%; border-collapse:collapse; font-size:16px; }
+.stat-table th, .stat-table td { padding:12px 13px; border-bottom:1px solid var(--rule-soft); text-align:left; }
+.stat-table th { background:#eaf2fc; color:#174b8b; font-size:15px; font-weight:800; white-space:nowrap; }
+.stat-scroll { overflow-x:auto; }
+.match-detail-grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(250px,1fr)); gap:16px; }
+.match-details-page .card { border:1px solid #dce5f1; box-shadow:0 5px 17px rgba(24,49,83,.05); }
+@media (max-width:600px) {
+  .match-detail-title { font-size:31px; }
+  .stat-table { font-size:14px; }
+  .stat-table th, .stat-table td { padding:9px; }
+}
+</style>
+</head>
+<body>
+<div id="nav"></div>
+<main class="page match-details-page" style="padding-top:28px;">
+  <p><a class="btn small secondary" href="dashboard.html">My Tournaments</a></p>
+  <div id="matchDetails">
+    <h1 class="match-detail-title" id="matchTitle">Match details</h1>
+    <p id="matchMeta" style="color:var(--chalk-dim);"></p>
+    <p id="matchResult" class="success-msg"></p>
+    <a id="tieBreakAction" class="btn small" href="#" style="display:none;">Set up Super Over</a>
+    <p id="playerOfMatch" style="color:var(--chalk-dim);"></p>
+    <p id="pageError" class="error-msg"></p>
+
+    <h2>Playing XIs</h2>
+    <div id="playingXIs" class="match-detail-grid"></div>
+
+    <h2>Match scorecards</h2>
+    <div id="inningsDetails"></div>
+  </div>
+</main>
+<script src="../js/api.js"></script>
+<script>
+requireLogin();
+document.getElementById('nav').innerHTML = renderNav('dashboard.html');
+const matchId = new URLSearchParams(window.location.search).get('matchId');
+
+function getSuperOverSetupUrl(tiedMatchId) {
+  const url = new URL('stadalone-match.html', window.location.href);
+  url.searchParams.set('tieMatchId', tiedMatchId);
+  return url.href;
+}
+
+function renderTable(headers, rows) {
+  if (!rows.length) return '<p style="color:var(--chalk-dim);">No figures recorded.</p>';
+  return `<div class="stat-scroll"><table class="stat-table"><thead><tr>${headers.map(header => `<th>${header}</th>`).join('')}</tr></thead><tbody>${rows.map(row => `<tr>${row.map(value => `<td>${value ?? '—'}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`;
+}
+
+function getMatchResult(match, innings) {
+  const winnerName = match.winner_name || (
+    Number(match.winner_team_id) === Number(match.team1_id) ? match.team1_name
+      : Number(match.winner_team_id) === Number(match.team2_id) ? match.team2_name
+        : null
+  );
+  if (winnerName) return `Winner: ${winnerName}${match.result_note ? ` · ${match.result_note}` : ''}`;
+  if (match.result_note) return match.result_note;
+  if (match.status !== 'completed') return '';
+  if (innings.length < 2) return 'Match completed; result is unavailable.';
+
+  const [first, second] = innings;
+  if (Number(first.innings.total_runs) === Number(second.innings.total_runs)) return 'Match tied.';
+  const winningInnings = Number(first.innings.total_runs) > Number(second.innings.total_runs) ? first : second;
+  return `Winner: ${winningInnings.batting_team_name}`;
+}
+
+function renderInnings(inningsList, overs) {
+  if (!inningsList.length) {
+    return '<p style="color:var(--chalk-dim);">No innings have started yet.</p>';
+  }
+  const firstInnings = inningsList.find(item => Number(item.innings.innings_number) === 1);
+  return inningsList.map(({ innings, batting_team_name, bowling_team_name, batting, bowling, fielding }) => `
+    <section class="card">
+      <h4>Innings ${innings.innings_number} · ${batting_team_name} batting${innings.innings_number === 2 && firstInnings ? ` · Target ${Number(firstInnings.innings.total_runs) + 1}` : ''}</h4>
+      <p style="color:var(--chalk-dim);">${innings.total_runs}/${innings.total_wickets} in ${innings.overs_played} of ${overs} overs · ${bowling_team_name} bowling</p>
+      <h4>Batting</h4>
+      ${renderTable(['Player','R','B','4s','6s','Dismissal'], batting.map(player => [
+        player.full_name, player.runs, player.balls_faced, player.fours, player.sixes,
+        player.dismissal || (Number(player.deliveries_faced) > 0 ? 'Not out' : 'Did not bat')
+      ]))}
+      <h4>Bowling</h4>
+      ${renderTable(['Player','Legal balls','R','W'], bowling.map(player => [player.full_name,player.legal_balls,player.runs_conceded,player.wickets]))}
+      <h4>Fielding</h4>
+      ${renderTable(['Player','Catches','Run outs','Stumpings'], fielding.map(player => [player.full_name,player.catches,player.runouts,player.stumpings]))}
+    </section>`).join('');
+}
+
+async function loadMatchDetails() {
+  if (!matchId) {
+    document.getElementById('pageError').textContent = 'No match was selected.';
+    return;
+  }
+  try {
+    const data = await api(`/matches/${matchId}/details`);
+    const match = data.match;
+    document.getElementById('matchTitle').textContent = `${match.team1_name} vs ${match.team2_name}`;
+    document.getElementById('matchMeta').textContent = `${match.match_type} · ${match.status} · ${match.overs} overs per innings · ${match.ball_type} ball · ${new Date(match.match_datetime).toLocaleString()}${match.venue ? ` · ${match.venue}` : ''}`;
+
+    document.getElementById('playingXIs').innerHTML = data.teams.map(team => `
+      <section class="card">
+        <h3>${team.team_name}</h3>
+        ${team.playing_xi.length
+          ? `<ol>${team.playing_xi.map(player => `<li>${player.full_name}${player.player_role ? ` · ${player.player_role}` : ''}</li>`).join('')}</ol>`
+          : '<p style="color:var(--chalk-dim);">Playing XI not set.</p>'}
+      </section>`).join('');
+
+    const superOverDetails = await Promise.all((data.super_over_matches || []).map(async superOver => ({
+      summary: superOver,
+      details: await api(`/matches/${superOver.match_id}/details`)
+    })));
+    const decisiveSuperOver = [...superOverDetails].reverse().find(({ summary }) =>
+      summary.status === 'completed' && summary.winner_name
+    );
+    const latestSuperOver = superOverDetails[superOverDetails.length - 1];
+    document.getElementById('matchResult').textContent = decisiveSuperOver
+      ? `Super Over ${decisiveSuperOver.summary.super_over_number} winner: ${decisiveSuperOver.summary.winner_name} · ${decisiveSuperOver.summary.result_note}`
+      : latestSuperOver?.summary.status === 'completed'
+        ? `Match tied after ${latestSuperOver.summary.super_over_number} Super Over(s); no winner yet.`
+        : getMatchResult(match, data.innings);
+    const latestSuperOverIsTied = latestSuperOver?.summary.status === 'completed'
+      && !latestSuperOver.summary.winner_team_id
+      && latestSuperOver.summary.result_note === 'Match tied.';
+    const canStartSuperOver = match.status === 'completed'
+      && !match.winner_team_id
+      && match.result_note === 'Match tied.'
+      && (!latestSuperOver || latestSuperOverIsTied);
+    const tieBreakAction = document.getElementById('tieBreakAction');
+    tieBreakAction.href = getSuperOverSetupUrl(match.super_over_of_match_id || match.match_id || matchId);
+    tieBreakAction.style.display = canStartSuperOver ? 'inline-block' : 'none';
+    document.getElementById('playerOfMatch').textContent = match.player_of_match_name ? `Player of the match: ${match.player_of_match_name}` : '';
+    document.getElementById('inningsDetails').innerHTML = `
+      <section class="card">
+        <h3>Normal match</h3>
+        ${data.match.result_note ? `<p class="success-msg">${data.match.winner_name ? `Winner: ${data.match.winner_name} · ` : ''}${data.match.result_note}</p>` : ''}
+        ${renderInnings(data.innings, data.match.overs)}
+        ${superOverDetails.length ? `
+            <h3>Super Overs</h3>
+            ${superOverDetails.map(({ summary, details }) => `
+              <section class="card">
+                <h4>Super Over ${summary.super_over_number} · ${summary.team1_name} vs ${summary.team2_name}</h4>
+                <p class="success-msg">${summary.winner_name
+                  ? `Winner: ${summary.winner_name} · ${summary.result_note}`
+                  : summary.status === 'completed' ? 'Super Over tied — another Super Over is needed.' : `Super Over ${summary.status}.`}</p>
+                ${renderInnings(details.innings, details.match.overs)}
+              </section>`).join('')}` : ''}
+      </section>`;
+  } catch (err) {
+    document.getElementById('pageError').textContent = err.message;
+  }
+}
+
+loadMatchDetails();
+</script>
+</body>
+</html>

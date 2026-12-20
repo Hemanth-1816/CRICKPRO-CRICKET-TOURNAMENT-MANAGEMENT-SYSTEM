@@ -1,0 +1,52 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Settings — CrickPro</title>
+<link rel="stylesheet" href="../css/style.css" />
+</head>
+<body>
+<div id="nav"></div>
+<div class="page" style="max-width:560px; padding-top:28px;">
+  <h1 style="font-family:var(--font-body); font-weight:600; font-size:26px;">Settings</h1>
+
+  <div class="card">
+    <h3>Change username</h3>
+    <label for="newUsername">New username</label>
+    <input id="newUsername" />
+    <button class="btn" onclick="changeUsername()">Save username</button>
+    <p id="unameMsg"></p>
+  </div>
+
+  <div class="card">
+    <h3>Change password</h3>
+    <p style="color:var(--chalk-dim); font-size:14.5px;">Use the "Forgot password" flow from the login page to reset via emailed code.</p>
+    <a class="btn secondary" href="forgot-password.html">Go to reset password</a>
+  </div>
+</div>
+
+<script src="../js/api.js"></script>
+<script>
+requireLogin();
+document.getElementById('nav').innerHTML = renderNav('settings.html');
+
+async function changeUsername() {
+  const newUsername = document.getElementById('newUsername').value.trim();
+  const msg = document.getElementById('unameMsg');
+  try {
+    await api('/auth/username', { method: 'PATCH', body: { newUsername } });
+    const user = getUser();
+    user.username = newUsername;
+    localStorage.setItem('cp_user', JSON.stringify(user));
+    msg.className = 'success-msg';
+    msg.textContent = 'Username updated!';
+    document.getElementById('nav').innerHTML = renderNav('settings.html');
+  } catch (err) {
+    msg.className = 'error-msg';
+    msg.textContent = err.message;
+  }
+}
+</script>
+</body>
+</html>

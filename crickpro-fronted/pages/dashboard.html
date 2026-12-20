@@ -1,0 +1,140 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>My Tournaments — CrickPro</title>
+<link rel="stylesheet" href="../css/style.css" />
+</head>
+<body class="tournaments-page">
+<div id="nav"></div>
+<div class="page tournaments-layout" style="padding-top:28px;">
+  <header class="tournaments-hero">
+    <div class="tournaments-hero-copy">
+      <span class="tournaments-eyebrow">YOUR CRICKET SEASON</span>
+      <h1>Tournaments</h1>
+      <p>Everything happening in your cricket community, from first fixture to final trophy.</p>
+      <button class="btn small" onclick="document.getElementById('hostCard').scrollIntoView({behavior:'smooth'})"><span aria-hidden="true">＋</span> Host a tournament</button>
+    </div>
+    <div class="tournaments-hero-art" aria-hidden="true"><span class="tournaments-art-ball">●</span><span class="tournaments-art-stumps">▥</span><span class="tournaments-art-caption">PLAY<br />YOUR<br />SEASON</span></div>
+  </header>
+
+  <section class="tournament-section">
+    <div class="tournament-section-heading">
+      <div><span class="section-eyebrow">YOUR CLUB</span><h2>Hosted by you</h2><p>Manage your tournaments, teams, and fixtures.</p></div>
+      <span class="section-icon" aria-hidden="true">🏆</span>
+    </div>
+    <div id="myTournaments" class="card tournament-list"></div>
+  </section>
+
+  <section class="card host-tournament-card" id="hostCard">
+    <div class="host-card-heading"><span class="section-icon" aria-hidden="true">＋</span><div><span class="section-eyebrow">START SOMETHING</span><h2>Host a new tournament</h2><p>Set up your season in a few quick steps.</p></div></div>
+    <form id="hostForm">
+      <div class="tournament-form-grid">
+        <div>
+          <label>Tournament / series name</label>
+          <input id="t_name" required placeholder="e.g. Sunday Gully League" />
+        </div>
+        <div>
+          <label>Number of teams</label>
+          <input id="t_teams" type="number" min="2" required placeholder="6" />
+        </div>
+        <div>
+          <label>Overs per match</label>
+          <input id="t_overs" type="number" min="1" required placeholder="15" />
+        </div>
+        <div>
+          <label>Ball type</label>
+          <select id="t_ball">
+            <option value="tennis">Tennis</option>
+            <option value="leather">Leather</option>
+          </select>
+        </div>
+      </div>
+      <button class="btn" type="submit">Host tournament</button>
+      <p id="hostError" class="error-msg"></p>
+    </form>
+  </section>
+
+  <section class="tournament-section community-tournaments">
+    <div class="tournament-section-heading">
+      <div><span class="section-eyebrow">AROUND THE COMMUNITY</span><h2>Explore tournaments</h2><p>Find a season to follow or a team to cheer on.</p></div>
+      <span class="section-icon" aria-hidden="true">🏏</span>
+    </div>
+    <div id="allTournaments" class="card tournament-list"></div>
+  </section>
+
+</div>
+
+<script src="../js/api.js"></script>
+<script>
+requireLogin();
+document.getElementById('nav').innerHTML = renderNav('dashboard.html');
+
+function tCard(t, mine) {
+  const safe = (value) => String(value ?? '').replace(/[&<>"']/g, (character) => ({
+    '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+  })[character]);
+  const completed = t.status === 'completed';
+  const champion = completed
+    ? `<div class="champion-banner compact">${t.winner_name
+        ? `<span class="champion-trophy">🏆</span><span><strong>${safe(t.winner_name)}</strong><small>Tournament champion</small></span>`
+        : '<span><strong>Tournament complete</strong><small>Winner not recorded in the final yet</small></span>'}</div>`
+    : '';
+  return `
+    <div class="tournament-list-card">
+      <span class="pill ${t.status === 'league_stage' ? 'live' : ''}">${safe((t.status || 'setup').replaceAll('_',' '))}</span>
+      <h3>${safe(t.name)}</h3>
+      ${champion}
+      <p style="color:var(--chalk-dim); font-size:16px; margin:8px 0 13px;">
+        ${t.teams_registered ?? ''} teams · ${t.overs_per_match} overs · ${t.ball_type} ball
+      </p>
+      <a class="btn small" href="tournament?id=${encodeURIComponent(t.tournament_id)}">${mine ? 'Manage tournament' : 'View tournament'} →</a>
+    </div>`;
+}
+
+async function loadMyTournaments() {
+  const el = document.getElementById('myTournaments');
+  try {
+    const mine = await api('/tournaments/mine');
+    el.innerHTML = mine.length
+      ? mine.map(t => tCard(t, true)).join('')
+      : `<p style="color:var(--chalk-dim);">You haven't hosted a tournament yet — do it below, takes under a minute.</p>`;
+  } catch (err) {
+    el.innerHTML = `<p class="error-msg">${err.message}</p>`;
+  }
+}
+
+async function loadAllTournaments() {
+  const el = document.getElementById('allTournaments');
+  try {
+    const all = await api('/tournaments');
+    el.innerHTML = all.length
+      ? all.map(t => tCard(t, false)).join('')
+      : `<p style="color:var(--chalk-dim);">No tournaments yet.</p>`;
+  } catch (err) {
+    el.innerHTML = `<p class="error-msg">${err.message}</p>`;
+  }
+}
+
+document.getElementById('hostForm').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const body = {
+    name: document.getElementById('t_name').value.trim(),
+    num_teams: Number(document.getElementById('t_teams').value),
+    overs_per_match: Number(document.getElementById('t_overs').value),
+    ball_type: document.getElementById('t_ball').value
+  };
+  try {
+    const data = await api('/tournaments/host', { method: 'POST', body });
+    window.location.href = `tournament?id=${data.tournament_id}`;
+  } catch (err) {
+    document.getElementById('hostError').textContent = err.message;
+  }
+});
+
+loadMyTournaments();
+loadAllTournaments();
+</script>
+</body>
+</html>

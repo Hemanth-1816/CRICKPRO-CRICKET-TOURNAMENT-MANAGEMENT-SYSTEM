@@ -1,0 +1,69 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Log in — CrickPro</title>
+<link rel="stylesheet" href="../css/style.css" />
+</head>
+<body class="auth-page login-page">
+  <div class="auth-shell">
+    <a href="landing.html" class="wordmark auth-wordmark"><span class="brand-emblem" aria-hidden="true">🔥🏏</span><span>CrickPro</span></a>
+
+    <main class="auth-layout">
+      <section class="auth-promo">
+        <span class="auth-kicker">YOUR CRICKET, IN PLAY</span>
+        <h1>Every match<br />starts here.</h1>
+        <p>Bring your teams together. Follow every over, every result, and every season in one place.</p>
+        <div class="auth-promo-stat"><span class="auth-promo-ball" aria-hidden="true">●</span><span><strong>Ready when you are</strong><small>Your next innings is one sign-in away.</small></span></div>
+        <div class="auth-stumps" aria-hidden="true"><i></i><i></i><i></i><b></b></div>
+      </section>
+
+      <section class="auth-card">
+        <span class="auth-form-kicker">PLAYER & ORGANIZER ACCESS</span>
+        <h2>Welcome back</h2>
+        <p class="sub">Sign in to pick up where your cricket left off.</p>
+
+        <form id="loginForm">
+          <label for="emailOrUsername">Email or username</label>
+          <input id="emailOrUsername" autocomplete="username" required placeholder="you@example.com" />
+
+          <label for="password">Password</label>
+          <div class="password-wrap">
+            <input id="password" type="password" autocomplete="current-password" required placeholder="Enter your password" />
+            <button type="button" class="eye-toggle" onclick="toggleEye('password', this)" aria-label="Show password">👁️</button>
+          </div>
+
+          <button class="btn" type="submit" style="width:100%;">Log in to CrickPro <span aria-hidden="true">→</span></button>
+          <p id="errorMsg" class="error-msg" role="alert"></p>
+        </form>
+
+        <div class="auth-foot">
+          <a href="forgot-password.html">Forgot password?</a>
+          <a href="signup.html">Create an account</a>
+        </div>
+      </section>
+    </main>
+    <a class="auth-back-link" href="landing.html">← Back to CrickPro home</a>
+  </div>
+
+<script src="../js/api.js"></script>
+<script>
+document.getElementById('loginForm').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const emailOrUsername = document.getElementById('emailOrUsername').value.trim();
+  const password = document.getElementById('password').value;
+  const errorMsg = document.getElementById('errorMsg');
+  errorMsg.textContent = '';
+  try {
+    const data = await api('/auth/login', { method: 'POST', auth: false, body: { emailOrUsername, password } });
+    localStorage.setItem('cp_token', data.token);
+    localStorage.setItem('cp_user', JSON.stringify(data.user));
+    window.location.href = 'dashboard.html';
+  } catch (err) {
+    errorMsg.textContent = err.message;
+  }
+});
+</script>
+</body>
+</html>

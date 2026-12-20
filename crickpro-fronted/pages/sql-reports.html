@@ -1,0 +1,439 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>SQL Reports — CrickPro</title>
+  <link rel="stylesheet" href="../css/style.css" />
+</head>
+<body class="reports-page">
+  <div id="nav"></div>
+  <div class="reports-layout">
+    <aside class="reports-sidebar" aria-label="Main navigation">
+      <p class="sidebar-label">MENU</p>
+      <a href="sql-reports.html" class="selected" aria-current="page"><span>▤</span> SQL Reports</a>
+      <a href="dashboard.html"><span>🏆</span> Tournaments</a>
+      <a href="player-dashboard.html"><span>🏏</span> My Cricket</a>
+      <a href="live-match.html"><span>▦</span> Matches</a>
+      <a href="scoring.html"><span>▥</span> Scoring</a>
+      <a href="points-table.html"><span>🏆</span> Points Table</a>
+      <a href="settings.html"><span>⚙</span> Settings</a>
+      <div class="sidebar-note">
+        <strong>CrickPro data</strong>
+        <span>Read-only reports from your cricket database.</span>
+      </div>
+    </aside>
+
+    <main class="reports-main">
+      <header class="reports-heading">
+        <span class="reports-heading-icon" aria-hidden="true">▤</span>
+        <div>
+          <h1>SQL Reports</h1>
+          <p>Add a question, write a read-only SQL query, then review its results and concepts.</p>
+        </div>
+      </header>
+
+      <section class="saved-queries-panel" id="savedQueriesPanel" aria-label="Saved SQL queries" hidden>
+        <div class="saved-queries-heading">
+          <div><h2>Saved Queries</h2><p>Saved in this browser for your account.</p></div>
+        </div>
+        <p class="saved-queries-status" id="savedQueriesStatus" role="status" hidden></p>
+        <div class="saved-queries-list" id="savedQueriesList"></div>
+      </section>
+      <button class="add-query-button" type="button" id="addQuery">＋ Add SQL question</button>
+      <p class="empty-questions" id="emptyQuestions">Your SQL questions will appear here. Select “Add SQL question” to get started.</p>
+      <section class="report-cards" id="queryList" aria-label="SQL questions"></section>
+      <p class="reports-footnote">Queries are read-only and limited to 100 rows. Database credential and account fields are not available in this report workspace.</p>
+    </main>
+  </div>
+
+  <template id="queryTemplate">
+    <article class="query-card">
+      <div class="query-card-heading">
+        <div class="query-title-wrap">
+          <span class="query-number"></span>
+          <div><h2 class="query-title"></h2><p class="query-description"></p></div>
+        </div>
+        <div class="query-actions">
+          <button type="button" class="report-button secondary save-query">Save Query</button>
+          <button type="button" class="report-button run-query"><span aria-hidden="true">▶</span> Run Query</button>
+        </div>
+      </div>
+      <div class="query-editor">
+        <div class="query-editor-toolbar">
+          <label class="question-label">
+            <span class="question-label-title">Question</span>
+            <input class="query-question" type="text" placeholder="Write the question this SQL query will answer..." />
+          </label>
+          <button type="button" class="copy-query" aria-label="Copy SQL query">▢ Copy</button>
+        </div>
+        <label class="sql-label">SQL Query</label>
+        <div class="sql-code-editor">
+          <div class="sql-line-numbers" aria-hidden="true"></div>
+          <div class="sql-code-input">
+            <pre class="sql-highlight" aria-hidden="true"><code></code></pre>
+            <textarea class="sql-editor" spellcheck="false" aria-label="SQL query editor" placeholder="Write a SELECT query using CrickPro tables and views..."></textarea>
+          </div>
+        </div>
+        <p class="query-error" role="alert" hidden></p>
+      </div>
+      <section class="query-result" hidden aria-live="polite">
+        <div class="result-heading"><h3>Query Result</h3><span class="result-count"></span></div>
+        <p class="question-result" hidden></p>
+        <div class="executed-query">
+          <h4>Executed SQL</h4>
+          <pre><code></code></pre>
+        </div>
+        <div class="result-table-wrap"></div>
+        <p class="result-notice" hidden></p>
+      </section>
+      <section class="concepts-panel" hidden>
+        <div class="concepts-heading"><span aria-hidden="true">✦</span><div><h3>SQL concepts used</h3><p>Detected from the query you ran.</p></div></div>
+        <div class="concept-tags"></div>
+      </section>
+    </article>
+  </template>
+
+  <script src="../js/api.js"></script>
+  <script>
+    requireLogin();
+    document.getElementById('nav').innerHTML = renderNav('sql-reports.html');
+
+    const queryList = document.getElementById('queryList');
+    const emptyQuestions = document.getElementById('emptyQuestions');
+    const savedQueriesPanel = document.getElementById('savedQueriesPanel');
+    const savedQueriesList = document.getElementById('savedQueriesList');
+    const savedQueriesStatus = document.getElementById('savedQueriesStatus');
+    const savedQueriesStorageKey = `cp_saved_sql_reports:${(getUser() || {}).username || 'default'}`;
+    let cardNumber = 0;
+
+    function readSavedQueries() {
+      try {
+        const raw = localStorage.getItem(savedQueriesStorageKey);
+        if (!raw) return [];
+        const queries = JSON.parse(raw);
+        if (!Array.isArray(queries) || queries.some((item) =>
+          !item || typeof item.id !== 'string' || typeof item.name !== 'string' ||
+          typeof item.question !== 'string' || typeof item.query !== 'string'
+        )) {
+          throw new Error('Saved queries have an invalid format.');
+        }
+        return queries;
+      } catch (err) {
+        savedQueriesStatus.textContent = `Could not read saved queries: ${err.message}`;
+        savedQueriesStatus.classList.add('error');
+        savedQueriesStatus.hidden = false;
+        savedQueriesPanel.hidden = false;
+        return null;
+      }
+    }
+
+    function writeSavedQueries(queries) {
+      try {
+        localStorage.setItem(savedQueriesStorageKey, JSON.stringify(queries));
+        savedQueriesStatus.classList.remove('error');
+        savedQueriesStatus.hidden = true;
+        renderSavedQueries();
+        return true;
+      } catch (err) {
+        savedQueriesStatus.textContent = `Could not save queries in this browser: ${err.message}`;
+        savedQueriesStatus.classList.add('error');
+        savedQueriesStatus.hidden = false;
+        return false;
+      }
+    }
+
+    function renderSavedQueries() {
+      const savedQueries = readSavedQueries();
+      if (!savedQueries) return;
+      savedQueriesList.replaceChildren();
+      savedQueries.forEach((savedQuery, index) => {
+        const item = document.createElement('div');
+        item.className = 'saved-query-item';
+        const number = document.createElement('span');
+        number.className = 'saved-query-number';
+        number.setAttribute('aria-label', `Serial number ${index + 1}`);
+        number.textContent = String(index + 1).padStart(2, '0');
+        const name = document.createElement('strong');
+        name.className = 'saved-query-name';
+        name.textContent = savedQuery.question || savedQuery.name;
+        const details = document.createElement('div');
+        details.className = 'saved-query-details';
+        const questionLabel = document.createElement('span');
+        questionLabel.className = 'saved-query-label';
+        questionLabel.textContent = 'Question';
+        details.append(questionLabel, name);
+        const actions = document.createElement('div');
+        actions.className = 'saved-query-actions';
+        const loadButton = document.createElement('button');
+        loadButton.type = 'button';
+        loadButton.className = 'report-button secondary';
+        loadButton.textContent = 'Load';
+        loadButton.addEventListener('click', () => {
+          const card = addQueryCard({
+            description: 'Saved query — run it or update its question.',
+            query: savedQuery.query
+          });
+          card.classList.add('saved-query-loaded');
+          card.dataset.savedQueryId = savedQuery.id;
+          card.querySelector('.query-question').value = savedQuery.question;
+          card.querySelector('.save-query').textContent = 'Update Saved';
+          card.scrollIntoView({ behavior: 'smooth', block: 'start' });
+          card.querySelector('.query-question').focus();
+        });
+        const removeButton = document.createElement('button');
+        removeButton.type = 'button';
+        removeButton.className = 'report-button remove-saved-query';
+        removeButton.textContent = 'Remove';
+        removeButton.setAttribute('aria-label', `Remove saved query ${savedQuery.name}`);
+        removeButton.addEventListener('click', () => {
+          if (!window.confirm(`Remove "${savedQuery.name}" from saved queries?`)) return;
+          const remaining = readSavedQueries();
+          if (remaining) writeSavedQueries(remaining.filter((query) => query.id !== savedQuery.id));
+        });
+        actions.append(loadButton, removeButton);
+        item.append(number, details, actions);
+        savedQueriesList.appendChild(item);
+      });
+      savedQueriesPanel.hidden = savedQueries.length === 0;
+    }
+
+    function addQueryCard(template = {}) {
+      cardNumber += 1;
+      const card = document.getElementById('queryTemplate').content.firstElementChild.cloneNode(true);
+      card.dataset.questionNumber = String(cardNumber);
+      card.querySelector('.query-number').textContent = `${cardNumber}.`;
+      card.querySelector('.query-title').textContent = 'SQL Question';
+      card.querySelector('.query-description').textContent =
+        template.description || 'Write the question and its SQL query, then run it to see the output and concepts.';
+      const queryEditor = card.querySelector('.sql-editor');
+      queryEditor.value = template.query || '';
+      syncSqlEditor(card);
+
+      const runButton = card.querySelector('.run-query');
+      const saveButton = card.querySelector('.save-query');
+      const error = card.querySelector('.query-error');
+      const result = card.querySelector('.query-result');
+      const concepts = card.querySelector('.concepts-panel');
+
+      saveButton.addEventListener('click', () => {
+        const savedQueries = readSavedQueries();
+        if (!savedQueries) return;
+        if (!queryEditor.value.trim()) {
+          error.textContent = 'Write a query before saving it.';
+          error.hidden = false;
+          return;
+        }
+        const id = card.dataset.savedQueryId || `saved-${Date.now()}-${Math.random().toString(36).slice(2)}`;
+        const question = card.querySelector('.query-question').value.trim();
+        const savedQuery = {
+          id,
+          name: question || `SQL Question ${card.dataset.questionNumber}`,
+          question,
+          query: queryEditor.value
+        };
+        const existingIndex = savedQueries.findIndex((item) => item.id === id);
+        if (existingIndex === -1) savedQueries.push(savedQuery);
+        else savedQueries[existingIndex] = savedQuery;
+        if (writeSavedQueries(savedQueries)) {
+          card.dataset.savedQueryId = id;
+          saveButton.textContent = 'Update Saved';
+          error.hidden = true;
+          savedQueriesStatus.classList.remove('error');
+          savedQueriesStatus.textContent = 'Query saved.';
+          savedQueriesStatus.hidden = false;
+        }
+      });
+
+      runButton.addEventListener('click', async () => {
+        error.hidden = true;
+        result.hidden = true;
+        concepts.hidden = true;
+        runButton.disabled = true;
+        runButton.innerHTML = '<span aria-hidden="true">◌</span> Running...';
+        try {
+          const data = await api('/reports/query', {
+            method: 'POST',
+            body: { query: queryEditor.value }
+          });
+          renderResult(card, data);
+          renderConcepts(card, queryEditor.value);
+          result.hidden = false;
+          concepts.hidden = false;
+        } catch (err) {
+          error.textContent = err.message;
+          error.hidden = false;
+        } finally {
+          runButton.disabled = false;
+          runButton.innerHTML = '<span aria-hidden="true">▶</span> Run Query';
+        }
+      });
+
+      card.querySelector('.copy-query').addEventListener('click', async (event) => {
+        const button = event.currentTarget;
+        try {
+          await navigator.clipboard.writeText(queryEditor.value);
+          button.textContent = '✓ Copied';
+          window.setTimeout(() => { button.textContent = '▢ Copy'; }, 1500);
+        } catch (err) {
+          error.textContent = 'Clipboard access is unavailable. Select and copy the SQL text instead.';
+          error.hidden = false;
+        }
+      });
+
+      queryEditor.addEventListener('input', () => syncSqlEditor(card));
+      queryEditor.addEventListener('scroll', () => syncSqlEditor(card));
+      queryList.appendChild(card);
+      emptyQuestions.hidden = true;
+      return card;
+    }
+
+    function syncSqlEditor(card) {
+      const editor = card.querySelector('.sql-editor');
+      const lineNumbers = card.querySelector('.sql-line-numbers');
+      const highlightedCode = card.querySelector('.sql-highlight code');
+      const lines = editor.value.split('\n');
+      lineNumbers.textContent = lines.map((_, index) => String(index + 1)).join('\n');
+      lineNumbers.style.transform = `translateY(-${editor.scrollTop}px)`;
+      highlightedCode.innerHTML = highlightSql(editor.value) + (editor.value.endsWith('\n') ? ' ' : '');
+      const highlight = card.querySelector('.sql-highlight');
+      highlight.scrollTop = editor.scrollTop;
+      highlight.scrollLeft = editor.scrollLeft;
+    }
+
+    function highlightSql(query) {
+      const escapeHtml = (text) => text.replace(/[&<>"']/g, (character) => ({
+        '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+      })[character]);
+      const tokens = /(--[^\n]*|\/\*[\s\S]*?\*\/|'(?:''|\\.|[^'])*'|"(?:\\.|[^"])*"|\b(?:SELECT|FROM|WHERE|JOIN|LEFT|RIGHT|INNER|OUTER|CROSS|ON|AS|AND|OR|NOT|NULL|IS|IN|EXISTS|GROUP|BY|ORDER|HAVING|LIMIT|OFFSET|UNION|ALL|DISTINCT|CASE|WHEN|THEN|ELSE|END|WITH|ASC|DESC|LIKE|BETWEEN|TRUE|FALSE)\b|\b(?:COUNT|SUM|AVG|MIN|MAX|COALESCE|ROUND|CONCAT|NULLIF|IFNULL|LOWER|UPPER|DATE|YEAR|MONTH)\b|\b\d+(?:\.\d+)?\b)/gi;
+      let result = '';
+      let lastIndex = 0;
+      for (const match of query.matchAll(tokens)) {
+        result += escapeHtml(query.slice(lastIndex, match.index));
+        const token = match[0];
+        let type = 'sql-keyword';
+        if (token.startsWith("'") || token.startsWith('"')) type = 'sql-string';
+        else if (/^(--|\/\*)/.test(token)) type = 'sql-comment';
+        else if (/^\d/.test(token)) type = 'sql-number';
+        else if (/^(COUNT|SUM|AVG|MIN|MAX|COALESCE|ROUND|CONCAT|NULLIF|IFNULL|LOWER|UPPER|DATE|YEAR|MONTH)$/i.test(token)) type = 'sql-function';
+        result += `<span class="${type}">${escapeHtml(token)}</span>`;
+        lastIndex = match.index + token.length;
+      }
+      return result + escapeHtml(query.slice(lastIndex));
+    }
+
+    function renderResult(card, data) {
+      const tableWrap = card.querySelector('.result-table-wrap');
+      const count = card.querySelector('.result-count');
+      const notice = card.querySelector('.result-notice');
+      const question = card.querySelector('.query-question').value.trim();
+      const questionResult = card.querySelector('.question-result');
+      card.querySelector('.executed-query code').innerHTML = highlightSql(data.query);
+      tableWrap.replaceChildren();
+      count.textContent = `${data.row_count} row${data.row_count === 1 ? '' : 's'} returned · ${data.elapsed_ms} ms`;
+      questionResult.textContent = question
+        ? `Question ${card.dataset.questionNumber}: ${question}`
+        : '';
+      questionResult.hidden = !question;
+      notice.hidden = !data.truncated;
+      notice.textContent = data.truncated ? 'Showing the first 100 rows. Refine the query with WHERE or LIMIT to see a smaller result.' : '';
+
+      if (!data.columns.length) {
+        const empty = document.createElement('p');
+        empty.className = 'empty-result';
+        empty.textContent = 'The query ran successfully and returned no columns.';
+        tableWrap.appendChild(empty);
+        return;
+      }
+
+      const table = document.createElement('table');
+      const head = document.createElement('thead');
+      const headRow = document.createElement('tr');
+      const rowNumberHeading = document.createElement('th');
+      rowNumberHeading.textContent = '#';
+      headRow.appendChild(rowNumberHeading);
+      data.columns.forEach((column) => {
+        const cell = document.createElement('th');
+        cell.textContent = column;
+        headRow.appendChild(cell);
+      });
+      head.appendChild(headRow);
+      table.appendChild(head);
+
+      const body = document.createElement('tbody');
+      if (!data.rows.length) {
+        const row = document.createElement('tr');
+        const cell = document.createElement('td');
+        cell.colSpan = data.columns.length + 1;
+        cell.className = 'empty-result';
+        cell.textContent = 'No rows matched this query.';
+        row.appendChild(cell);
+        body.appendChild(row);
+      } else {
+        data.rows.forEach((values, index) => {
+          const row = document.createElement('tr');
+          const number = document.createElement('td');
+          number.textContent = String(index + 1);
+          row.appendChild(number);
+          values.forEach((value) => {
+            const cell = document.createElement('td');
+            cell.textContent = value === null ? 'NULL' : String(value);
+            if (value === null) cell.className = 'null-value';
+            row.appendChild(cell);
+          });
+          body.appendChild(row);
+        });
+      }
+      table.appendChild(body);
+      tableWrap.appendChild(table);
+    }
+
+    function renderConcepts(card, query) {
+      const text = query
+        .replace(/'(?:''|\\.|[^'])*'|"(?:\\.|[^"])*"|--[^\n]*|\/\*[\s\S]*?\*\//g, ' ')
+        .toUpperCase();
+      const found = [];
+      const addIf = (condition, name, explanation) => {
+        if (condition) found.push({ name, explanation });
+      };
+      addIf(/\bSELECT\b/.test(text), 'SELECT', 'Chooses which columns appear in the report.');
+      addIf(/\b(?:INNER|LEFT|RIGHT|CROSS)?\s*JOIN\b/.test(text), 'JOIN', 'Combines related rows from multiple tables or views.');
+      addIf(/\bLEFT\s+JOIN\b/.test(text), 'LEFT JOIN', 'Keeps every row from the left table, even when there is no match.');
+      addIf(/\bWHERE\b/.test(text), 'WHERE', 'Filters rows before they are grouped or returned.');
+      addIf(/\bGROUP\s+BY\b/.test(text), 'GROUP BY', 'Groups rows so aggregate values can be calculated.');
+      addIf(/\b(?:COUNT|SUM|AVG|MIN|MAX)\s*\(/.test(text), 'Aggregate functions', 'Summarizes values across a group of rows.');
+      addIf(/\bORDER\s+BY\b/.test(text), 'ORDER BY', 'Sorts the report rows.');
+      addIf(/\bLIMIT\b/.test(text), 'LIMIT', 'Caps how many rows the query returns.');
+      addIf(/\bAS\b/.test(text), 'Aliases', 'Gives a column or table a readable temporary name.');
+      addIf(/\bCOALESCE\s*\(/.test(text), 'COALESCE', 'Replaces NULL with the first available value.');
+      addIf(/\bCASE\b/.test(text), 'CASE', 'Builds conditional values inside a query.');
+      addIf(/\bWITH\b/.test(text), 'Common table expression', 'Names a temporary result set for use in a query.');
+      addIf(/\bSELECT\b[\s\S]*\(\s*SELECT\b/.test(text), 'Subquery', 'Uses the result of one query inside another query.');
+      addIf(/\bUNION(?:\s+ALL)?\b/.test(text), 'UNION', 'Combines the rows returned by separate SELECT statements.');
+      addIf(/\bv_(?:batting|bowling|fielding)_stats\b/i.test(query), 'Database view', 'Reads precomputed cricket statistics from a reusable view.');
+
+      const list = card.querySelector('.concept-tags');
+      list.replaceChildren();
+      if (!found.length) found.push({ name: 'SELECT query', explanation: 'A read-only query was run against the CrickPro database.' });
+      found.forEach((concept) => {
+        const item = document.createElement('div');
+        item.className = 'concept-item';
+        const title = document.createElement('strong');
+        title.textContent = concept.name;
+        const detail = document.createElement('span');
+        detail.textContent = concept.explanation;
+        item.append(title, detail);
+        list.appendChild(item);
+      });
+    }
+
+    document.getElementById('addQuery').addEventListener('click', () => {
+      const card = addQueryCard();
+      card.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      card.querySelector('.query-question').focus();
+    });
+
+    renderSavedQueries();
+  </script>
+</body>
+</html>

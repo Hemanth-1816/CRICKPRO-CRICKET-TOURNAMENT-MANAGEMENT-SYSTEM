@@ -1,0 +1,676 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Score Match — CrickPro</title>
+<link rel="stylesheet" href="../css/style.css" />
+</head>
+<body class="scoring-page">
+<div id="nav"></div>
+<div class="page scoring-shell" style="padding-top:28px;">
+  <header class="scoring-heading">
+    <span class="scoring-heading-icon" aria-hidden="true">🏏</span>
+    <div><p class="scoring-eyebrow">MATCH CENTER</p><h1 id="matchTitle">Scoring console</h1><p>Record every delivery and follow the match as it unfolds.</p></div>
+  </header>
+  <div id="firstInningsInstruction" class="card innings-instruction">
+    <strong>First innings:</strong> Choose which team bats first below, then select “Start innings.”
+  </div>
+
+  <div id="startInningsCard" class="card start-innings-card">
+    <div class="scoring-section-heading"><span>01</span><div><h3>Set up innings</h3><p>Choose the innings and team taking strike.</p></div></div>
+    <div class="innings-setup-fields">
+      <div>
+        <label>Innings number</label>
+        <select id="inningsNum"><option value="1">1st innings</option><option value="2">2nd innings</option></select>
+      </div>
+      <div>
+        <label>Batting team</label>
+        <select id="battingTeam"></select>
+      </div>
+    </div>
+    <button class="btn scoring-primary-action" onclick="startInnings()">Start innings <span aria-hidden="true">→</span></button>
+    <p id="startMsg"></p>
+  </div>
+
+  <div id="scoringArea" style="display:none;">
+    <div class="scoreboard-art scoring-scoreboard" style="margin-bottom:20px;">
+      <div class="sb-team" id="sb_team">—</div>
+      <div class="sb-score"><span id="sb_runs">0</span><span style="color:var(--chalk-dim); font-size:38px;">/<span id="sb_wkts">0</span></span></div>
+      <div class="sb-overs"><span id="sb_overs">0.0</span> / <span id="sb_overs_limit">—</span> overs</div>
+    </div>
+
+    <div id="runRateCard" class="card run-rate-card" style="margin-bottom:20px;">
+      <div class="rate-metric current-rate-metric">
+        <span class="rate-metric-label">Current run rate</span>
+        <strong class="rate-metric-value" id="currentRunRate">0.00</strong>
+      </div>
+      <div id="chaseDetails" style="display:none;">
+        <div class="rate-metric target-rate-metric">
+          <span class="rate-metric-label">Target</span>
+          <strong class="rate-metric-value" id="chaseTarget">—</strong>
+        </div>
+        <div class="rate-metric runs-needed-metric" id="runsNeededMessage">
+          <span class="rate-metric-label">Runs needed</span>
+          <strong class="rate-metric-value" id="runsNeededValue">—</strong>
+          <span class="balls-remaining"><strong id="ballsRemainingValue">—</strong> balls remaining</span>
+        </div>
+        <div class="rate-metric required-rate-metric">
+          <span class="rate-metric-label">Required run rate</span>
+          <strong class="rate-metric-value" id="requiredRunRate">—</strong>
+        </div>
+      </div>
+    </div>
+
+    <div id="inningsCompleteCard" class="card" style="margin-bottom:20px; display:none;">
+      <h3 id="inningsCompleteTitle">Innings complete</h3>
+      <p id="inningsCompleteMessage"></p>
+      <button class="btn" id="startSecondInningsButton" onclick="startSecondInnings()">Start second innings</button>
+      <button class="btn" id="finalizeMatchButton" onclick="finalizeMatch()" style="display:none;">Finalize match</button>
+      <p id="nextInningsMsg"></p>
+    </div>
+
+    <div class="scoring-activity-layout">
+      <div class="card delivery-entry-card" id="deliveryCard">
+        <div class="scoring-section-heading"><span>✍</span><div><h3>Record a delivery</h3><p>Enter the ball details, then submit to update the score.</p></div></div>
+        <div class="delivery-over-fields">
+          <div><label>Over</label><input id="d_over" type="number" min="0" oninput="validateDeliveryInputs(true)" /></div>
+          <div><label>Ball <span class="field-hint">1–6</span></label><input id="d_ball" type="number" min="1" max="6" oninput="validateDeliveryInputs(true)" /></div>
+        </div>
+        <div class="delivery-fields-section">
+          <p class="delivery-group-label">At the crease</p>
+        <label>Batsman on strike</label>
+        <select id="d_batsman" onchange="validateDeliveryInputs(true)"></select>
+        <label>Non-striker</label>
+        <select id="d_nonstriker" onchange="validateDeliveryInputs(true)"></select>
+        <p id="batterSelectionMsg" class="error-msg"></p>
+        </div>
+        <div class="delivery-fields-section">
+          <p class="delivery-group-label">Bowling</p>
+        <label>Bowler</label>
+        <select id="d_bowler" onchange="validateDeliveryInputs(true)"></select>
+        <p id="bowlerLimitMsg" style="color:var(--chalk-dim); font-size:13px;"></p>
+        </div>
+        <div class="delivery-fields-section">
+          <p class="delivery-group-label">Runs and extras</p>
+        <label>Runs off the bat</label>
+        <select id="d_runs" onchange="validateDeliveryInputs(true)">
+          <option value="">Select runs</option>
+          <option value="0">0</option><option value="1">1</option><option value="2">2</option><option value="3">3</option><option value="4">4</option><option value="5">5</option><option value="6">6</option>
+        </select>
+
+        <label>Extra</label>
+        <select id="d_extraType" onchange="validateDeliveryInputs(true)">
+          <option value="none">None</option>
+          <option value="wide">Wide</option>
+          <option value="noball">No ball</option>
+          <option value="bye">Bye</option>
+          <option value="legbye">Leg bye</option>
+        </select>
+        <label>Extra runs</label>
+        <input id="d_extraRuns" type="number" min="1" step="1" value="" oninput="validateDeliveryInputs(true)" />
+        </div>
+        <label class="wicket-toggle"><input type="checkbox" id="d_isWicket" onchange="toggleWicketFields(); validateDeliveryInputs(true)" /><span class="wicket-toggle-copy"><strong>Wicket this ball</strong><small>Record a dismissal on this delivery</small></span></label>
+        <div id="wicketFields" style="display:none;">
+          <p class="delivery-group-label">Wicket details</p>
+          <label>Wicket type</label>
+          <select id="d_wicketType" onchange="toggleWicketFields(); validateDeliveryInputs(true)">
+            <option value="bowled">Bowled</option>
+            <option value="caught">Caught</option>
+            <option value="lbw" id="lbwOption">LBW</option>
+            <option value="runout">Run out</option>
+            <option value="stumped">Stumped</option>
+            <option value="hitwicket">Hit wicket</option>
+            <option value="retired_hurt">Retired hurt</option>
+          </select>
+          <label>Dismissed player</label>
+          <select id="d_dismissed" onchange="validateDeliveryInputs(true)"></select>
+          <label>Fielder (caught, run out, or stumped)</label>
+          <select id="d_fielder" onchange="validateDeliveryInputs(true)" disabled><option value="">—</option></select>
+        </div>
+
+        <button class="btn scoring-primary-action submit-delivery" id="submitDeliveryButton" onclick="submitDelivery()" disabled><span aria-hidden="true">＋</span> Submit delivery</button>
+        <p id="deliveryMsg"></p>
+      </div>
+
+      <div class="card commentary-card">
+        <div class="commentary-heading"><div><span class="commentary-live-dot"></span><h3>Live commentary</h3></div><span class="commentary-live-label">BALL BY BALL</span></div>
+        <div id="commentaryFeed" class="commentary-feed"></div>
+      </div>
+    </div>
+
+    <div id="matchResult" class="card" hidden>
+      <h3 id="matchResultTitle">Match complete</h3>
+      <p id="matchResultText"></p>
+      <p id="playerOfMatchText"></p>
+      <a class="btn" id="startSuperOverButton" href="#" style="display:none;">Set up Super Over</a>
+    </div>
+  </div>
+</div>
+
+<script src="../js/api.js"></script>
+<script>
+requireLogin();
+document.getElementById('nav').innerHTML = renderNav('dashboard.html');
+
+const params = new URLSearchParams(window.location.search);
+const matchId = params.get('matchId');
+let match, currentInningsId = null, team1Squad = [], team2Squad = [];
+let currentBattingTeamId = null;
+let dismissedPlayers = new Set();
+let bowlerLegalBalls = new Map();
+let currentBowlerId = null;
+let legalBallsInInnings = 0;
+let targetRuns = null;
+let lastRecordedDeliveryId = 0;
+
+function updateRunRates(runs) {
+  const currentRunRate = legalBallsInInnings > 0 ? runs * 6 / legalBallsInInnings : 0;
+  document.getElementById('currentRunRate').textContent = currentRunRate.toFixed(2);
+
+  const chaseDetails = document.getElementById('chaseDetails');
+  chaseDetails.style.display = targetRuns === null ? 'none' : 'block';
+  if (targetRuns === null) return;
+
+  const runsNeeded = Math.max(targetRuns - runs, 0);
+  const ballsRemaining = Math.max(Number(match.overs) * 6 - legalBallsInInnings, 0);
+  const requiredRunRate = ballsRemaining > 0 ? runsNeeded * 6 / ballsRemaining : 0;
+  document.getElementById('chaseTarget').textContent = targetRuns;
+  document.getElementById('runsNeededValue').textContent = runsNeeded;
+  document.getElementById('ballsRemainingValue').textContent = ballsRemaining;
+  document.querySelector('.runs-needed-metric').classList.toggle('target-reached', runsNeeded === 0);
+  document.getElementById('requiredRunRate').textContent = requiredRunRate.toFixed(2);
+}
+
+function deliveryMatches(delivery, body) {
+  return delivery
+    && Number(delivery.delivery_id) > lastRecordedDeliveryId
+    && Number(delivery.over_number) === body.over_number
+    && Number(delivery.ball_number) === body.ball_number
+    && Number(delivery.batsman_id) === body.batsman_id
+    && Number(delivery.non_striker_id) === body.non_striker_id
+    && Number(delivery.bowler_id) === body.bowler_id
+    && Number(delivery.runs_batter) === body.runs_batter
+    && Number(delivery.extra_runs) === body.extra_runs
+    && delivery.extra_type === body.extra_type
+    && Boolean(delivery.is_wicket) === body.is_wicket
+    && delivery.wicket_type === body.wicket_type
+    && Number(delivery.dismissed_player_id || 0) === Number(body.dismissed_player_id || 0);
+}
+
+function toggleWicketFields() {
+  updateWicketOptions();
+}
+
+function updateWicketOptions() {
+  const wicketSelected = document.getElementById('d_isWicket').checked;
+  const runsScored = Number(document.getElementById('d_runs').value || 0);
+  const wicketTypeSelect = document.getElementById('d_wicketType');
+  const restrictedWicketTypes = [4, 6].includes(runsScored)
+    ? ['retired_hurt']
+    : runsScored > 0 ? ['runout', 'retired_hurt'] : null;
+  for (const option of wicketTypeSelect.options) {
+    option.hidden = restrictedWicketTypes !== null && !restrictedWicketTypes.includes(option.value);
+    option.disabled = option.hidden;
+  }
+  if (wicketSelected && restrictedWicketTypes && !restrictedWicketTypes.includes(wicketTypeSelect.value)) {
+    wicketTypeSelect.value = restrictedWicketTypes[0];
+  }
+
+  const wicketType = document.getElementById('d_wicketType').value;
+  document.getElementById('wicketFields').style.display = wicketSelected ? 'block' : 'none';
+  const fielderSelect = document.getElementById('d_fielder');
+  fielderSelect.disabled = !wicketSelected || !['caught', 'runout', 'stumped'].includes(wicketType);
+  if (fielderSelect.disabled) fielderSelect.value = '';
+}
+
+function fillSelect(el, players, placeholder) {
+  el.innerHTML = (placeholder ? `<option value="">${placeholder}</option>` : '') +
+    players.map(p => `<option value="${p.player_id}">${p.full_name}</option>`).join('');
+}
+
+function updateDismissedOptions() {
+  const dismissedSelect = document.getElementById('d_dismissed');
+  const selectedId = dismissedSelect.value;
+  const availableBatters = ['d_batsman', 'd_nonstriker']
+    .map(id => document.getElementById(id))
+    .filter(select => select.value)
+    .map(select => ({ id: select.value, name: select.selectedOptions[0].textContent }));
+  dismissedSelect.innerHTML = availableBatters
+    .map(player => `<option value="${player.id}">${player.name}</option>`)
+    .join('');
+  dismissedSelect.value = availableBatters.some(player => player.id === selectedId) ? selectedId : '';
+}
+
+function createCommentaryLine(delivery) {
+  const line = document.createElement('div');
+  const isBoundary = Number(delivery.runs_batter) >= 4;
+  line.className = `commentary-item${delivery.is_wicket ? ' wicket' : isBoundary ? ' boundary' : ''}`;
+  const over = document.createElement('span');
+  over.className = 'commentary-over';
+  over.textContent = `${delivery.over_number}.${delivery.ball_number}`;
+  const text = document.createElement('span');
+  text.className = 'commentary-text';
+  text.textContent = delivery.commentary_text || 'Delivery recorded.';
+  line.append(over, text);
+  return line;
+}
+
+function restoreCommentary(deliveries) {
+  const feed = document.getElementById('commentaryFeed');
+  feed.replaceChildren();
+  deliveries.forEach(delivery => feed.prepend(createCommentaryLine(delivery)));
+}
+
+function showInningsComplete(inningsNumber, allOut = false, battingTeamName = 'The batting team') {
+  const isFirstInnings = Number(inningsNumber) === 1;
+  document.getElementById('deliveryCard').style.display = 'none';
+  document.getElementById('inningsCompleteCard').style.display = 'block';
+  document.getElementById('inningsCompleteTitle').textContent = isFirstInnings ? 'First innings complete' : 'Second innings complete';
+  document.getElementById('inningsCompleteMessage').textContent = allOut
+    ? `${battingTeamName} is all out before completing its scheduled overs.${isFirstInnings ? ' Start the second innings with the other team batting.' : ' Finalize the match below.'}`
+    : isFirstInnings
+      ? 'All overs are complete. Start the second innings with the other team batting.'
+      : 'All overs are complete. Finalize the match below.';
+  document.getElementById('startSecondInningsButton').style.display = isFirstInnings ? 'inline-block' : 'none';
+  document.getElementById('finalizeMatchButton').style.display = isFirstInnings ? 'none' : 'inline-block';
+}
+
+function showMatchResult(result, redirectAfterCelebration = false, successfulChase = false) {
+  document.getElementById('deliveryCard').style.display = 'none';
+  document.getElementById('inningsCompleteCard').style.display = 'none';
+  document.getElementById('matchResult').hidden = false;
+  const isTie = !result.winner_name;
+  document.getElementById('matchResultTitle').textContent = isTie
+    ? `${match.super_over_of_match_id ? 'Super Over' : 'Match'} tied — no winner yet`
+    : redirectAfterCelebration ? `🎉 Congratulations, ${result.winner_name}!`
+      : `Match complete — ${result.winner_name} won`;
+  document.getElementById('matchResultText').textContent = isTie
+    ? 'Set up another Super Over to decide the winner.'
+    : successfulChase
+      ? `What a fantastic chase! ${result.result_note} 🎊`
+      : result.result_note;
+  document.getElementById('playerOfMatchText').textContent = result.player_of_match_name
+    ? `Player of the match: ${result.player_of_match_name}`
+    : 'Player of the match: unavailable';
+  const tieBreakUrl = new URL('stadalone-match.html', window.location.href);
+  tieBreakUrl.searchParams.set('tieMatchId', match.super_over_of_match_id || matchId);
+  const tieBreakHref = tieBreakUrl.href;
+  const tieBreakButton = document.getElementById('startSuperOverButton');
+  tieBreakButton.href = tieBreakHref;
+  tieBreakButton.style.display = isTie ? 'inline-block' : 'none';
+  if (redirectAfterCelebration) {
+    window.setTimeout(() => {
+      if (isTie) {
+        window.location.href = tieBreakHref;
+      } else if (match.super_over_of_match_id && !match.tournament_id) {
+        window.location.href = `match-details.html?matchId=${match.super_over_of_match_id}`;
+      } else {
+        window.location.href = match.tournament_id
+          ? `tournament.html?id=${match.tournament_id}&tab=matches`
+          : `match-details.html?matchId=${matchId}`;
+      }
+    }, 2000);
+  }
+}
+
+function populateScoringPlayers(battingTeamId, strikerId = null, nonStrikerId = null) {
+  currentBattingTeamId = Number(battingTeamId);
+  const fullBattingSquad = battingTeamId === match.team1_id ? team1Squad : team2Squad;
+  const battingSquad = fullBattingSquad.filter(player => !dismissedPlayers.has(Number(player.player_id)));
+  const bowlingSquad = battingTeamId === match.team1_id ? team2Squad : team1Squad;
+  const striker = document.getElementById('d_batsman');
+  const nonStriker = document.getElementById('d_nonstriker');
+  fillSelect(striker, battingSquad);
+  fillSelect(nonStriker, battingSquad);
+  const availableIds = battingSquad.map(player => Number(player.player_id));
+  const selectedStriker = strikerId !== null && availableIds.includes(Number(strikerId)) ? Number(strikerId) : null;
+  const selectedNonStriker = nonStrikerId !== null && availableIds.includes(Number(nonStrikerId)) ? Number(nonStrikerId) : null;
+  const nextStriker = selectedStriker ?? availableIds.find(playerId => playerId !== selectedNonStriker) ?? availableIds[0];
+  const nextNonStriker = selectedNonStriker ?? availableIds.find(playerId => playerId !== nextStriker) ?? availableIds[0];
+  striker.value = nextStriker === undefined ? '' : String(nextStriker);
+  nonStriker.value = nextNonStriker === undefined ? '' : String(nextNonStriker);
+  refreshBowlerOptions(currentBowlerId);
+  updateDismissedOptions();
+  fillSelect(document.getElementById('d_fielder'), bowlingSquad, '—');
+  toggleWicketFields();
+  validateDeliveryInputs(true);
+}
+
+function refreshBowlerOptions(selectedBowlerId = null) {
+  const bowlingSquad = currentBattingTeamId === match.team1_id ? team2Squad : team1Squad;
+  const maxOvers = Math.ceil(Number(match.overs) / 5);
+  const maxLegalBalls = maxOvers * 6;
+  const availableBowlers = bowlingSquad.filter(player =>
+    (bowlerLegalBalls.get(Number(player.player_id)) || 0) < maxLegalBalls
+  );
+  const bowlerSelect = document.getElementById('d_bowler');
+  fillSelect(bowlerSelect, availableBowlers, availableBowlers.length ? 'Select bowler' : 'No eligible bowlers');
+  if (selectedBowlerId !== null && availableBowlers.some(player => Number(player.player_id) === Number(selectedBowlerId))) {
+    bowlerSelect.value = String(selectedBowlerId);
+  }
+  document.getElementById('bowlerLimitMsg').textContent = availableBowlers.length
+    ? `Maximum ${maxOvers} over(s) per bowler; completed bowlers are removed.`
+    : 'No bowlers remain under the over limit.';
+}
+
+function swapBattingEnds() {
+  const striker = document.getElementById('d_batsman');
+  const nonStriker = document.getElementById('d_nonstriker');
+  const previousStriker = striker.value;
+  striker.value = nonStriker.value;
+  nonStriker.value = previousStriker;
+}
+
+function advanceAfterDelivery(body) {
+  const isLegalDelivery = !['wide', 'noball'].includes(body.extra_type);
+  const overEnded = isLegalDelivery && body.ball_number >= 6;
+  const oddRuns = (body.runs_batter + body.extra_runs) % 2 === 1;
+  const shouldSwapEnds = oddRuns !== overEnded;
+  currentBowlerId = overEnded ? null : Number(body.bowler_id);
+  let strikerId = Number(body.batsman_id);
+  let nonStrikerId = Number(body.non_striker_id);
+  if (shouldSwapEnds) [strikerId, nonStrikerId] = [nonStrikerId, strikerId];
+
+  const dismissedId = Number(body.dismissed_player_id);
+  const isOut = body.is_wicket && body.wicket_type !== 'retired_hurt' && dismissedId;
+  if (isOut) {
+    dismissedPlayers.add(dismissedId);
+    if (strikerId === dismissedId) strikerId = null;
+    if (nonStrikerId === dismissedId) nonStrikerId = null;
+    populateScoringPlayers(currentBattingTeamId, strikerId, nonStrikerId);
+  } else if (shouldSwapEnds) {
+    swapBattingEnds();
+  }
+
+  document.getElementById('d_over').value = overEnded ? body.over_number + 1 : body.over_number;
+  document.getElementById('d_ball').value = !isLegalDelivery ? body.ball_number : overEnded ? 1 : body.ball_number + 1;
+  return overEnded;
+}
+
+function validateDeliveryInputs(showMessage) {
+  updateDismissedOptions();
+  updateWicketOptions();
+  const strikerId = document.getElementById('d_batsman').value;
+  const nonStrikerId = document.getElementById('d_nonstriker').value;
+  const bowlerId = document.getElementById('d_bowler').value;
+  const sameBatter = !strikerId || !nonStrikerId || strikerId === nonStrikerId;
+  const noBowler = !bowlerId;
+  const overValue = document.getElementById('d_over').value;
+  const ballValue = document.getElementById('d_ball').value;
+  const runsSelected = document.getElementById('d_runs').value !== '';
+  const extraType = document.getElementById('d_extraType').value;
+  const extraRuns = document.getElementById('d_extraRuns').value;
+  const wicketSelected = document.getElementById('d_isWicket').checked;
+  const missing = [];
+  if (!strikerId) missing.push('Select the striker.');
+  if (!nonStrikerId) missing.push('Select the non-striker.');
+  if (strikerId && nonStrikerId && strikerId === nonStrikerId) missing.push('Choose different striker and non-striker players.');
+  if (noBowler) missing.push('Select an eligible bowler.');
+  if (overValue === '' || Number(overValue) < 0) missing.push('Enter a valid over number.');
+  if (ballValue === '' || Number(ballValue) < 1 || Number(ballValue) > 6) missing.push('Enter a ball number from 1 to 6.');
+  if (!runsSelected && extraType === 'none' && !wicketSelected) missing.push('Select runs, an extra, or a wicket.');
+  if (extraType !== 'none' && (!extraRuns || Number(extraRuns) < 1)) missing.push('Enter the extra-run amount.');
+  if (wicketSelected && !document.getElementById('d_dismissed').value) missing.push('Select the dismissed player.');
+  if (wicketSelected && ['caught', 'runout', 'stumped'].includes(document.getElementById('d_wicketType').value) && !document.getElementById('d_fielder').value) {
+    missing.push('Select the fielder for this wicket.');
+  }
+
+  if (showMessage) {
+    document.getElementById('batterSelectionMsg').textContent = '';
+    const deliveryMessage = document.getElementById('deliveryMsg');
+    deliveryMessage.className = missing.length ? 'error-msg' : '';
+    deliveryMessage.textContent = missing.length ? `Please fix: ${missing.join(' ')}` : '';
+  }
+  document.getElementById('submitDeliveryButton').disabled = missing.length > 0;
+  return missing.length === 0;
+}
+
+async function load() {
+  match = await api(`/matches/${matchId}`);
+  document.getElementById('matchTitle').textContent = `${match.team1_name} vs ${match.team2_name}`;
+  document.getElementById('sb_overs_limit').textContent = match.overs;
+
+  document.getElementById('battingTeam').innerHTML =
+    `<option value="${match.team1_id}">${match.team1_name}</option><option value="${match.team2_id}">${match.team2_name}</option>`;
+  if (match.super_over_of_match_id) {
+    document.getElementById('firstInningsInstruction').innerHTML =
+      '<strong>Super Over — first innings:</strong> Choose which team bats first below, then select “Start innings.”';
+  }
+  document.getElementById('inningsNum').options[1].disabled = true;
+  if (match.ball_type === 'tennis') document.getElementById('lbwOption').remove();
+
+  const [xi1, xi2] = await Promise.all([
+    api(`/matches/${matchId}/squad/${match.team1_id}`),
+    api(`/matches/${matchId}/squad/${match.team2_id}`)
+  ]);
+  team1Squad = xi1.filter(p => p.is_playing_xi);
+  team2Squad = xi2.filter(p => p.is_playing_xi);
+
+  if (team1Squad.length < 1 || team2Squad.length < 1) {
+    document.getElementById('startMsg').textContent = 'Both teams need at least 1 playing-XI player set on the Playing XI page before you can start.';
+    document.getElementById('startMsg').className = 'error-msg';
+  }
+
+  if (match.status === 'live' || match.status === 'completed') {
+    document.getElementById('firstInningsInstruction').hidden = true;
+    document.getElementById('startInningsCard').style.display = 'none';
+    document.getElementById('scoringArea').style.display = 'block';
+    if (match.status === 'live' || match.status === 'completed') {
+      const current = await api(`/scoring/${matchId}/current-innings`);
+      const innings = current.innings;
+      currentInningsId = innings.innings_id;
+      dismissedPlayers = new Set(current.dismissed_player_ids.map(Number));
+      bowlerLegalBalls = new Map(Object.entries(current.bowler_legal_balls || {}).map(([playerId, balls]) => [Number(playerId), Number(balls)]));
+      const lastDelivery = current.last_delivery;
+      lastRecordedDeliveryId = Number(lastDelivery?.delivery_id || 0);
+      const lastDeliveryEndedOver = lastDelivery && !['wide', 'noball'].includes(lastDelivery.extra_type) && lastDelivery.ball_number >= 6;
+      currentBowlerId = lastDelivery && !lastDeliveryEndedOver ? Number(lastDelivery.bowler_id) : null;
+      populateScoringPlayers(innings.batting_team_id);
+      document.getElementById('sb_team').textContent = innings.batting_team_id === match.team1_id ? match.team1_name : match.team2_name;
+      document.getElementById('sb_runs').textContent = innings.total_runs;
+      document.getElementById('sb_wkts').textContent = innings.total_wickets;
+      document.getElementById('sb_overs').textContent = innings.overs_played;
+      legalBallsInInnings = Number(current.legal_balls || 0);
+      targetRuns = current.target_runs === null ? null : Number(current.target_runs);
+      updateRunRates(Number(innings.total_runs));
+      const lastDeliveryWasIllegal = lastDelivery && ['wide', 'noball'].includes(lastDelivery.extra_type);
+      document.getElementById('d_over').value = lastDelivery ? (lastDeliveryEndedOver ? lastDelivery.over_number + 1 : lastDelivery.over_number) : 0;
+      document.getElementById('d_ball').value = !lastDelivery ? 1
+        : lastDeliveryEndedOver ? 1
+          : lastDeliveryWasIllegal ? lastDelivery.ball_number
+            : lastDelivery.ball_number + 1;
+      restoreCommentary(current.commentary || []);
+      if (current.match_result) {
+        const justFinalized = match.status !== 'completed';
+        showMatchResult(
+          current.match_result,
+          justFinalized
+        );
+      } else {
+        validateDeliveryInputs(true);
+        if (current.innings_complete) {
+          const battingTeamName = innings.batting_team_id === match.team1_id ? match.team1_name : match.team2_name;
+          showInningsComplete(innings.innings_number, current.all_out, battingTeamName);
+        }
+      }
+    }
+  }
+}
+
+async function startInnings() {
+  const battingTeamId = Number(document.getElementById('battingTeam').value);
+  const bowlingTeamId = battingTeamId === match.team1_id ? match.team2_id : match.team1_id;
+  const msg = document.getElementById('startMsg');
+  try {
+    const data = await api(`/scoring/${matchId}/start-innings`, { method: 'POST', body: {
+      innings_number: Number(document.getElementById('inningsNum').value),
+      batting_team_id: battingTeamId,
+      bowling_team_id: bowlingTeamId
+    }});
+    currentInningsId = data.innings_id;
+    lastRecordedDeliveryId = 0;
+    legalBallsInInnings = 0;
+    targetRuns = data.target_runs === null ? null : Number(data.target_runs);
+
+    dismissedPlayers = new Set();
+    bowlerLegalBalls = new Map();
+    currentBowlerId = null;
+    populateScoringPlayers(battingTeamId);
+
+    document.getElementById('sb_team').textContent = battingTeamId === match.team1_id ? match.team1_name : match.team2_name;
+    document.getElementById('sb_runs').textContent = '0';
+    document.getElementById('sb_wkts').textContent = '0';
+    document.getElementById('sb_overs').textContent = '0.0';
+    updateRunRates(0);
+    document.getElementById('d_over').value = 0;
+    document.getElementById('d_ball').value = 1;
+    document.getElementById('d_runs').value = '';
+    document.getElementById('d_extraType').value = 'none';
+    document.getElementById('d_extraRuns').value = '';
+    document.getElementById('d_isWicket').checked = false;
+    toggleWicketFields();
+    document.getElementById('commentaryFeed').replaceChildren();
+    document.getElementById('deliveryCard').style.display = 'block';
+    document.getElementById('inningsCompleteCard').style.display = 'none';
+    document.getElementById('matchResult').hidden = true;
+    document.getElementById('firstInningsInstruction').hidden = true;
+    document.getElementById('startInningsCard').style.display = 'none';
+    document.getElementById('scoringArea').style.display = 'block';
+  } catch (err) {
+    msg.className = 'error-msg'; msg.textContent = err.message;
+    document.getElementById('nextInningsMsg').className = 'error-msg';
+    document.getElementById('nextInningsMsg').textContent = err.message;
+  }
+}
+
+async function startSecondInnings() {
+  document.getElementById('inningsNum').value = '2';
+  document.getElementById('inningsNum').options[1].disabled = false;
+  document.getElementById('battingTeam').value = String(currentBattingTeamId === match.team1_id ? match.team2_id : match.team1_id);
+  await startInnings();
+}
+
+async function finalizeMatch() {
+  const msg = document.getElementById('nextInningsMsg');
+  const button = document.getElementById('finalizeMatchButton');
+  button.disabled = true;
+  try {
+    const data = await api(`/scoring/${matchId}/finalize`, { method: 'POST' });
+    showMatchResult(data.result, true);
+  } catch (err) {
+    msg.className = 'error-msg';
+    msg.textContent = err.message;
+  } finally {
+    button.disabled = false;
+  }
+}
+
+async function submitDelivery() {
+  const msg = document.getElementById('deliveryMsg');
+  const isWicket = document.getElementById('d_isWicket').checked;
+  if (!validateDeliveryInputs(true)) return;
+
+  const body = {
+    over_number: Number(document.getElementById('d_over').value),
+    ball_number: Number(document.getElementById('d_ball').value),
+    batsman_id: Number(document.getElementById('d_batsman').value),
+    non_striker_id: Number(document.getElementById('d_nonstriker').value),
+    bowler_id: Number(document.getElementById('d_bowler').value),
+    runs_batter: Number(document.getElementById('d_runs').value || 0),
+    extra_type: document.getElementById('d_extraType').value,
+    extra_runs: document.getElementById('d_extraType').value === 'none' ? 0 : Number(document.getElementById('d_extraRuns').value),
+    is_wicket: isWicket,
+    wicket_type: isWicket ? document.getElementById('d_wicketType').value : null,
+    dismissed_player_id: isWicket ? Number(document.getElementById('d_dismissed').value) : null,
+    fielder_id: isWicket && document.getElementById('d_fielder').value ? Number(document.getElementById('d_fielder').value) : null
+  };
+  try {
+    let data;
+    try {
+      data = await api(`/scoring/innings/${currentInningsId}/delivery`, { method: 'POST', body });
+    } catch (requestError) {
+      let current;
+      try {
+        current = await api(`/scoring/${matchId}/current-innings`);
+      } catch (recoveryError) {
+        throw new Error(`${requestError.message} Could not verify whether the delivery was saved: ${recoveryError.message}`);
+      }
+
+      const lastDelivery = current.last_delivery;
+      if (!deliveryMatches(lastDelivery, body)) {
+        throw new Error('The delivery could not be confirmed. Refresh the page before trying again to avoid recording it twice.');
+      }
+
+      const lastCommentary = current.commentary?.[current.commentary.length - 1];
+      lastRecordedDeliveryId = Number(lastDelivery.delivery_id);
+      data = {
+        delivery_id: lastRecordedDeliveryId,
+        commentary: lastCommentary?.commentary_text || '',
+        innings_totals: {
+          runs: current.innings.total_runs,
+          wickets: current.innings.total_wickets,
+          overs: current.innings.overs_played,
+        },
+        innings_complete: current.innings_complete,
+        all_out: current.all_out,
+        innings_number: current.innings.innings_number,
+        legal_balls: current.legal_balls,
+        target_runs: current.target_runs,
+        bowler_legal_balls: current.bowler_legal_balls?.[body.bowler_id] || 0,
+        match_complete: Boolean(current.match_result),
+        match_result: current.match_result,
+      };
+    }
+    lastRecordedDeliveryId = Number(data.delivery_id);
+    bowlerLegalBalls.set(body.bowler_id, Number(data.bowler_legal_balls));
+    document.getElementById('sb_runs').textContent = data.innings_totals.runs;
+    document.getElementById('sb_wkts').textContent = data.innings_totals.wickets;
+    document.getElementById('sb_overs').textContent = data.innings_totals.overs;
+    legalBallsInInnings = Number(data.legal_balls || 0);
+    targetRuns = data.target_runs === null ? targetRuns : Number(data.target_runs);
+    updateRunRates(Number(data.innings_totals.runs));
+
+    document.getElementById('commentaryFeed').prepend(createCommentaryLine({
+      over_number: body.over_number,
+      ball_number: body.ball_number,
+      commentary_text: data.commentary,
+      is_wicket: isWicket,
+      runs_batter: body.runs_batter,
+    }));
+
+    msg.className = 'success-msg'; msg.textContent = 'Ball recorded.';
+    document.getElementById('d_isWicket').checked = false;
+    toggleWicketFields();
+    advanceAfterDelivery(body);
+    refreshBowlerOptions(currentBowlerId);
+    document.getElementById('d_runs').value = '';
+    document.getElementById('d_extraType').value = 'none';
+    document.getElementById('d_extraRuns').value = '';
+    validateDeliveryInputs(false);
+    if (data.innings_complete) {
+      if (data.match_complete && data.match_result) {
+        showMatchResult(
+          data.match_result,
+          true,
+          data.innings_number === 2 && data.match_result.winner_team_id === currentBattingTeamId
+        );
+        msg.className = 'success-msg';
+        msg.textContent = 'Match complete. Result and player of the match calculated automatically.';
+        return;
+      }
+      const battingTeamName = currentBattingTeamId === match.team1_id ? match.team1_name : match.team2_name;
+      showInningsComplete(data.innings_number, data.all_out, battingTeamName);
+      msg.className = 'success-msg';
+      msg.textContent = data.innings_number === 1 ? 'First innings complete.' : 'Second innings complete.';
+      return;
+    }
+    msg.className = 'success-msg';
+    msg.textContent = 'Ball recorded. Select runs off the bat or choose an extra for the next ball.';
+  } catch (err) { msg.className = 'error-msg'; msg.textContent = err.message; }
+}
+
+load();
+</script>
+</body>
+</html>
